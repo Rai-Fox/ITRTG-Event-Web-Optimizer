@@ -31,16 +31,16 @@ def continuation_path(parent: RunRecord, input_data: OptimizerInput) -> list[int
         raise ValueError("Event time cannot increase when continuing a saved run.")
 
     levels = before.copy()
-    removed = 0
+    remaining = []
     for step in path:
         if step == 24:
+            remaining.append(step)
             break
         target = min(10, levels[step] + 1) if step >= 12 else levels[step] + 1
         levels[step] = target
         if current[step] < target:
-            break
-        removed += 1
-    return path[removed:] or [24]
+            remaining.append(step)
+    return remaining or [24]
 
 
 def _sample_history(points: list[ScoreHistoryPoint], limit: int = 600) -> list[ScoreHistoryPoint]:

@@ -254,14 +254,6 @@ small { color: var(--muted); }
 .settings-summary { display: grid; grid-template-columns: repeat(4, minmax(130px, 1fr)); gap: 12px; }
 .settings-summary span { display: grid; gap: 4px; color: var(--muted); font-size: 11px; }
 .settings-summary strong { color: var(--ink); font-size: 12px; }
-.purchase-list { display: grid; gap: 18px; max-height: 640px; overflow: auto; }
-.purchase-day { display: grid; gap: 7px; }
-.purchase-day h4 { margin: 0; padding-bottom: 7px; border-bottom: 1px solid var(--line); color: var(--emerald-700); }
-.purchase-row { display: grid; grid-template-columns: auto 150px 1fr 80px; align-items: center; gap: 12px; border-radius: 9px; background: var(--surface-soft); padding: 10px 12px; font-size: 13px; }
-.purchase-row input { width: auto; margin: 0; }
-.purchase-done { opacity: .6; }
-.purchase-done strong { text-decoration: line-through; }
-.purchase-row small { text-align: right; }
 .empty-state { display: grid; place-items: center; gap: 6px; min-height: 150px; border: 1px dashed #cbd8d2; border-radius: 13px; background: var(--surface-soft); color: var(--muted); padding: 20px; text-align: center; }
 .empty-state strong { color: var(--ink); }
 .empty-state.compact { min-height: 70px; }
@@ -370,9 +362,6 @@ small { color: var(--muted); }
   .run-summary .actions { width: 100%; margin-left: 0; }
   .run-summary .actions .button { flex: 1; }
   .settings-summary, .form-grid.two, .form-grid.three, .duration-inputs, .weights-grid, .busy-row { grid-template-columns: 1fr; }
-  .purchase-row { grid-template-columns: auto 1fr; gap: 3px 10px; }
-  .purchase-row input { grid-row: span 3; }
-  .purchase-row small { text-align: left; }
   .history-row { grid-template-columns: 1fr; }
   .history-actions { grid-column: auto; justify-content: stretch; }
   .history-actions .button { flex: 1; }
@@ -418,12 +407,6 @@ small { color: var(--muted); }
 .history-menu summary { cursor: pointer; padding: 10px; font-size: 12px; }
 .history-menu-items { position: absolute; top: 100%; right: 0; z-index: 4; min-width: 180px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: white; box-shadow: var(--shadow); }
 .history-menu-items .button { width: 100%; }
-.upgrade-targets { display: grid; gap: 8px; }
-.upgrade-target { display: grid; grid-template-columns: minmax(100px, 1fr) 125px 125px; align-items: center; gap: 12px; background: var(--surface-soft); padding: 11px 14px; border-radius: 9px; font-size: 13px; }
-.upgrade-target span { color: var(--muted); }
-.upgrade-target b { color: var(--ink); }
-.next-upgrades { display: grid; gap: 18px; padding: 0; list-style: none; }
-.upgrade-time { display: block; font-size: 12px; color: var(--emerald-700); margin-bottom: 8px; }
 @media (max-width: 1120px) {
   .planner-controls { grid-template-columns: minmax(230px, 1fr) 160px; }
   .planner-controls > .button { grid-column: 1 / -1; justify-self: end; }
@@ -435,8 +418,6 @@ small { color: var(--muted); }
   .planner-controls, .history-row { grid-template-columns: 1fr; }
   .planner-controls > .button { justify-self: stretch; }
   .history-actions { justify-content: space-between; }
-  .upgrade-target { grid-template-columns: 1fr 1fr; }
-  .upgrade-target > strong { grid-column: 1 / -1; }
 }
 @media (max-width: 900px) {
   .language-picker { grid-column: 1 / 3; grid-template-columns: auto minmax(100px, 150px); align-items: center; margin: 0; }
@@ -487,11 +468,16 @@ small { color: var(--muted); }
 .reward-grid div { display: grid; gap: 5px; min-width: 0; }
 .reward-grid span, .next-purchase span { color: var(--muted); font-size: 12px; }
 .reward-grid strong { font-size: 19px; overflow-wrap: anywhere; }
+.reward-grid small { color: var(--muted); font-size: 11px; }
 .next-purchase { display: grid; gap: 5px; margin: 0 0 12px; }
 .technical-details { margin-top: 18px; font-size: 12px; }
 .technical-details .run-settings { margin-top: 14px; }
 .advanced-settings > :not(summary) { margin-top: 18px; }
 .advanced-settings { display: block !important; }
+.starting-path { display: grid; gap: 10px; }
+.starting-path textarea { font: 13px/1.5 Consolas, monospace; overflow-wrap: anywhere; }
+.starting-path small { line-height: 1.5; }
+.starting-path .button { justify-self: start; }
 @media (max-width: 760px) {
   .reward-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .active-search { align-items: stretch; flex-direction: column; }

@@ -11,7 +11,7 @@ from pathlib import Path
 from statistics import median
 from typing import Literal
 
-from itrtg_web.models import OcrParseResult, RESOURCE_LABELS
+from itrtg_web.models import EVENT, OcrParseResult, RESOURCE_LABELS
 
 
 OcrEngineId = Literal["tesseract", "windows"]
@@ -47,6 +47,21 @@ class GridLayout:
     top_title_center: float
     column_pitch: float
     row_pitch: float
+
+
+def identify_event(lines: list[OcrLine]) -> str | None:
+    """Only distinctive headings count. A timer or shared reward never identifies an event."""
+    events = {EVENT["name"]: set(RESOURCE_LABELS)}
+    for archived in EVENT.get("archived_events", {}).values():
+        events[archived["name"]] = set(archived["labels"])
+    headings = {re.sub(r"[^a-z]", "", line.text.lower()) for line in lines}
+    matches = []
+    for name, labels in events.items():
+        unique = labels.difference(*(other for key, other in events.items() if key != name))
+        signatures = {re.sub(r"[^a-z]", "", label.lower()) for label in unique}
+        if len(signatures & headings) >= 3:
+            matches.append(name)
+    return matches[0] if len(matches) == 1 else None
 
 
 def _detect_grid_layout(lines: list[OcrLine]) -> GridLayout | None:
@@ -127,7 +142,12 @@ def _parse_line(line: OcrLine) -> tuple[str, int] | None:
         # A bounding box for multiple fields cannot locate each value safely.
         return None
     field, label = field_match
-    remainder = line.text[label.end():].strip().lstrip(":;=").strip()
+    remainder = line.text[label.end():]
+    # Windows OCR can attach a misread colon to the label ("Counti 0").
+    # Do not treat that letter as a leading digit in a second reading.
+    if remainder and remainder[0].isalpha():
+        return None
+    remainder = remainder.strip().lstrip(":;=").strip()
     if field != "count":
         value = _parse_small_integer(remainder)
         return (field, value) if value is not None else None
@@ -561,6 +581,7 @@ async def parse_image(image_path: Path, engine: OcrEngineId = "tesseract") -> Oc
     result.duration_seconds = _parse_event_duration(lines)
     layout = _detect_grid_layout(lines)
     if layout is None:
+        result.detected_event = identify_event(lines)
         if result.duration_seconds is None:
             result.duration_seconds = await _recover_event_duration(image_path, lines, image_width, engine)
         return result
@@ -581,6 +602,7 @@ async def parse_image(image_path: Path, engine: OcrEngineId = "tesseract") -> Oc
         layout.left_title_center, layout.top_title_center, layout.column_pitch, layout.row_pitch)))
     if not result.complete:
         result = await _recover_missing_fields(image_path, result, layout, engine)
+    result.detected_event = identify_event([*lines, *alternate_lines])
     if result.duration_seconds is None:
         result.duration_seconds = await _recover_event_duration(image_path, lines, image_width, engine)
     return result

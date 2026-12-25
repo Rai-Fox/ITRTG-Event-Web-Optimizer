@@ -160,6 +160,7 @@ function Find-Tesseract {
         $(if (${env:ProgramFiles(x86)}) { Join-Path ${env:ProgramFiles(x86)} 'Tesseract-OCR\tesseract.exe' })
         $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Programs\Tesseract-OCR\tesseract.exe' })
         $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Tesseract-OCR\tesseract.exe' })
+        (Join-Path $toolsDirectory 'Tesseract-OCR\tesseract.exe')
     )
     foreach ($candidate in $candidates) {
         if ($candidate -and (Test-TesseractEnglish $candidate)) {

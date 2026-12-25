@@ -13,10 +13,14 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
-from itrtg_web.engines import build_registry
+from itrtg_web.checklist import estimate_progress
 from itrtg_web.continuation import ContinuedSearch, continuation_path
+from itrtg_web.engines import build_registry
 from itrtg_web.frontend import mount_frontend
-from itrtg_web.models import EngineMetadata, OcrParseResult, OptimizerResult, Profile, ProfileIn, ProfilePage, RunCreate, RunPage, RunRecord, SimulateRequest, TimelineSnapshot
+from itrtg_web.models import (
+    EngineMetadata, OcrParseResult, OptimizerResult, Profile, ProfileIn, ProfilePage,
+    ProgressEstimate, ProgressRequest, RunCreate, RunPage, RunRecord, SimulateRequest, TimelineSnapshot,
+)
 from itrtg_web.ocr import OcrEngineId, available_ocr_engines, parse_image
 from itrtg_web.storage import create_profile, create_run, delete_profile, delete_run, get_profile, get_run, init_db, list_profiles, list_runs, update_profile, update_run
 from itrtg_web.storage import active_runs, get_instance_id, recover_interrupted_runs
@@ -221,10 +225,16 @@ def _start_run(payload: RunCreate) -> RunRecord:
             raise HTTPException(status_code=409, detail="The saved run uses an incompatible optimization engine.")
         try:
             path = continuation_path(parent, input_data)
-            if input_data.starting_path and input_data.starting_path != path:
+            if not input_data.uses_default_path and input_data.starting_path != path:
                 raise ValueError("The starting path does not match the saved plan.")
-            input_data = input_data.model_copy(update={"starting_path": path})
-            initial = engine.simulate(input_data, path)
+            if parent.input.unlocked_pets == 0 and input_data.unlocked_pets > 0:
+                # The old seed excluded Dress and Growth. Rebuild from the
+                # event route, respecting all levels already reached.
+                input_data = input_data.model_copy(update={"starting_path": []})
+                initial = engine.simulate(input_data, None)
+            else:
+                input_data = input_data.model_copy(update={"starting_path": path})
+                initial = engine.simulate(input_data, path)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         continuation = ContinuedSearch(parent, initial, input_data)
@@ -318,6 +328,23 @@ def delete_run_endpoint(run_id: int) -> None:
         run_progress.pop(run_id, None)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/runs/{run_id}/progress", response_model=ProgressEstimate)
+def review_progress(run_id: int, payload: ProgressRequest) -> ProgressEstimate:
+    try:
+        run = get_run(run_id)
+        if not run.result or run.status not in {"completed", "stopped", "interrupted"}:
+            raise HTTPException(status_code=409, detail="Only a finished saved run with a result can be continued.")
+        if (run.engine_id != "cpp-local-search" or run.result.engine_id != run.engine_id
+                or run.engine_version != run.result.engine_version
+                or run.engine_version != registry.get(run.engine_id).metadata().version):
+            raise HTTPException(status_code=409, detail="The saved run uses an incompatible optimization engine.")
+        return estimate_progress(run.input, run.result.purchases, payload)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/api/runs/{run_id}/timeline", response_model=TimelineSnapshot)

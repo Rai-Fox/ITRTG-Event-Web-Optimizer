@@ -59,7 +59,7 @@ def test_another_read_recovers_missing_fields_and_keeps_real_zeroes(
     screenshot, recognized_grid, resource_values, ocr_reader,
 ):
     ocr_reader.readings.extend([
-        recognized_grid(overrides={("Candle", "speed"): None, ("Pet Stones", "count"): None}),
+        recognized_grid(overrides={("Flower", "speed"): None, ("Pet Stones", "count"): None}),
         recognized_grid(),
     ])
 
@@ -75,8 +75,8 @@ def test_conflicting_reads_are_not_silently_repaired_by_another_guess(
     screenshot, recognized_grid, ocr_reader,
 ):
     ocr_reader.readings.extend([
-        recognized_grid(overrides={("Broom", "count"): "Count: 577"}),
-        recognized_grid(overrides={("Broom", "count"): "Count: 1,577"}),
+        recognized_grid(overrides={("Sphere", "count"): "Count: 577"}),
+        recognized_grid(overrides={("Sphere", "count"): "Count: 1,577"}),
         ([OcrLine("Count: 1577", 1210, 470, 200, 40)], 1800, 1080),
     ])
 
@@ -84,14 +84,29 @@ def test_conflicting_reads_are_not_silently_repaired_by_another_guess(
 
     assert result.counts[5] is None
     assert result.counts[4] == 3000
-    assert "Ambiguous count for Broom." in result.warnings
+    assert "Ambiguous count for Sphere." in result.warnings
+
+
+def test_misread_colon_cannot_add_a_leading_one_to_sphere_count(
+    screenshot, recognized_grid, ocr_reader,
+):
+    ocr_reader.readings.extend([
+        recognized_grid(overrides={("Sphere", "count"): "Count: 0"}),
+        recognized_grid(overrides={("Sphere", "count"): "Counti 0"}),
+    ])
+
+    result = asyncio.run(ocr.parse_image(screenshot, "windows"))
+
+    assert result.complete
+    assert result.counts[5] == 0
+    assert result.warnings == []
 
 
 def test_isolated_digits_flag_an_extra_level_digit_without_truncating_known_counts(
     screenshot, recognized_grid, ocr_reader,
 ):
     raw = recognized_grid(overrides={
-        ("Spider Web", "level"): "Level: 107", ("Witch Hat", "level"): None,
+        ("Sock", "level"): "Level: 107", ("Present", "level"): None,
     })
     digit_sheet = [
         OcrLine("Level: 10", 10, 110, 160, 40),
@@ -105,7 +120,7 @@ def test_isolated_digits_flag_an_extra_level_digit_without_truncating_known_coun
     assert result.levels[1] is None
     assert result.levels[10] == 0
     assert result.counts[2] == 5125000
-    assert "Ambiguous level for Spider Web." in result.warnings
+    assert "Ambiguous level for Sock." in result.warnings
 
 
 @pytest.mark.parametrize("engine", [None, "windows"], ids=["default-tesseract", "explicit-windows"])
@@ -115,7 +130,7 @@ def test_upload_keeps_the_selected_reader_for_resource_and_timer_recovery(
     monkeypatch.setattr(ocr, "sys", SimpleNamespace(platform="win32"))
     original = screenshot.read_bytes()
     incomplete = recognized_grid(
-        overrides={("Spider Web", "level"): None}, timer="Event time left: 13 days, 21",
+        overrides={("Sock", "level"): None}, timer="Event time left: 13 days, 21",
     )
     digit_sheet = ([OcrLine("Level: 10", 10, 110, 160, 40)], 1800, 1080)
     timer = ([OcrLine("Event time left: 13 days, 21:12:15 hours", 10, 10, 700, 24)], 1000, 80)

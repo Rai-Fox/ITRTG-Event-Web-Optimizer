@@ -32,6 +32,16 @@ def installed_tesseract():
 
 @pytest.mark.parametrize("image, expected", [
     pytest.param(
+        "christmas-2026.png",
+        {
+            "levels": [0, 1] + [0] * 10,
+            "speeds": [0] * 12,
+            "counts": [0, 500053] + [0] * 10,
+            "duration_seconds": 13 * 86400 + 23 * 3600 + 59 * 60 + 6,
+        },
+        id="christmas-2026",
+    ),
+    pytest.param(
         "game-initial.png",
         {
             "levels": [1, 9, 3, 1, 2, 1, 0, 1, 0, 0, 0, 0],
@@ -80,6 +90,7 @@ def test_game_screenshots_recover_resource_values_and_exact_event_time(
     result = asyncio.run(ocr.parse_image(SCREENSHOTS / image))
 
     assert result.complete
+    assert result.detected_event == ("Christmas 2026" if image == "christmas-2026.png" else "Halloween 2026")
     assert result.levels == expected["levels"]
     assert result.speeds == expected["speeds"]
     assert result.counts == expected["counts"]

@@ -1,4 +1,5 @@
 import { ACTIVE_STATUSES } from "./workspace.js";
+import { translate } from "./i18n.js";
 
 function wholeNonnegative(value) {
   const number = Number(value);
@@ -13,6 +14,13 @@ export function durationParts(seconds) {
     minutes: Math.floor(total / 60) % 60,
     seconds: total % 60,
   };
+}
+
+export function formatTime(seconds, language) {
+  const parts = durationParts(Math.ceil(Number(seconds) || 0));
+  const units = [["days", "{0}d"], ["hours", "{0}h"], ["minutes", "{0}m"], ["seconds", "{0}s"]];
+  return units.filter(([key]) => parts[key] > 0)
+    .map(([key, label]) => translate(label, language, [parts[key]])).join(" ") || translate("{0}s", language, [0]);
 }
 
 export function durationFromParts(parts) {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
 import { readLanguage, translate, writeLanguage } from "../src/i18n.js";
@@ -64,9 +64,13 @@ describe("Switching the interface language", () => {
 
   test("Russian covers the interface messages with the same interpolation fields", async () => {
     const { parse } = await import("@babel/parser");
-    const source = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
-    const tree = parse(source, { sourceType: "module", plugins: ["jsx"] });
-    const keys = translationKeysIn(tree);
+    const root = new URL("../src/", import.meta.url);
+    const keys = new Set();
+    for (const file of readdirSync(root).filter(name => name.endsWith(".jsx"))) {
+      const source = readFileSync(new URL(file, root), "utf8");
+      const tree = parse(source, { sourceType: "module", plugins: ["jsx"] });
+      translationKeysIn(tree, keys);
+    }
     const missing = [...keys].filter(key => !Object.hasOwn(russian, key));
     const fields = text => (
       [...text.matchAll(/\{(\d+)\}/g)].map(match => match[1]).sort()

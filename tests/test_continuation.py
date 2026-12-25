@@ -6,7 +6,7 @@ import pytest
 
 from itrtg_web import main, storage
 from itrtg_web.continuation import ContinuedSearch
-from itrtg_web.models import RunLimits, ScoreHistoryPoint, SearchStats
+from itrtg_web.models import OptimizerInput, RunLimits, ScoreHistoryPoint, SearchStats
 
 
 @pytest.fixture
@@ -53,7 +53,7 @@ def test_continuation_chain_retains_history_and_effort_but_an_independent_search
 
     main.startup()
     restored = client.get(f"/api/runs/{parent.id}").json()
-    assert restored["result"] == parent.result.model_dump()
+    assert restored["result"] == parent.result.model_dump(mode="json")
     assert restored["parent_run_id"] == parent.parent_run_id
 
     fresh = client.post("/api/runs", json={
@@ -155,6 +155,50 @@ def test_invalid_continuation_does_not_create_a_search(client, saved_plan):
             "UPDATE runs SET engine_version = 'old-version' WHERE id = ?", (saved_plan.id,),
         )
     assert client.post("/api/runs", json=payload).status_code == 409
+    assert client.get("/api/runs").json()["total"] == 1
+
+
+def test_previously_disabled_growth_stays_in_history_but_new_search_restores_it(client, engine, wait_for_search):
+    stats = ("unlocked_pets", "dungeon_levels", "adventure_level")
+    old = OptimizerInput.model_validate(dict.fromkeys(stats, 0), context={"saved_run": True})
+    plan = engine.simulate(old, None)
+    assert plan.final_resources[11] == 0
+    parent = storage.create_run(None, plan.engine_id, plan.engine_version, old, RunLimits())
+    storage.update_run(parent.id, "completed", result=plan, score=plan.score)
+    before = client.get(f"/api/runs/{parent.id}").json()
+    assert all(before["input"][key] == 0 for key in stats)
+    updated = client.post("/api/runs", json={
+        "parent_run_id": parent.id, "input": before["input"],
+        "limits": {"max_iterations": 1, "time_limit_seconds": 1, "seed": 7},
+    })
+    assert updated.status_code == 200
+    wait_for_search(updated.json()["id"])
+    result = storage.get_run(updated.json()["id"])
+    assert all(getattr(result.input, key) == 1 for key in stats)
+    assert result.score > 28
+    assert result.result.final_resources[11] > 0
+    assert client.get(f"/api/runs/{parent.id}").json() == before
+
+
+def test_halloween_run_keeps_its_original_forecast_but_cannot_seed_christmas(client, engine):
+    data = OptimizerInput(duration_seconds=20000)
+    data.current_levels[10] = 1
+    data.resource_counts[10] = 9999
+    run = storage.create_run(None, "cpp-local-search", "0.3.0", data, RunLimits())
+    old = engine.simulate(data, [24])
+    old.engine_version = "0.3.0"
+    old.final_resources[10] = old.snapshots[-1].resources[10] = 10003
+    with storage.connect() as connection:
+        connection.execute(
+            "UPDATE runs SET status = 'completed', result_json = ? WHERE id = ?",
+            (old.model_dump_json(exclude={"reward_caps"}), run.id),
+        )
+
+    forecast = client.get(f"/api/runs/{run.id}/timeline?t=10000")
+    assert forecast.status_code == 200
+    assert forecast.json()["resources"][10] == 10001
+    response = client.post("/api/runs", json={"parent_run_id": run.id, "input": data.model_dump()})
+    assert response.status_code == 409
     assert client.get("/api/runs").json()["total"] == 1
 
 

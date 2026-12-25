@@ -84,6 +84,9 @@ def test_planner_can_discover_an_engine_and_simulate_game_visible_resources(clie
     "invalid_fields",
     [
         pytest.param({"current_levels": [0]}, id="incomplete-resource-grid"),
+        pytest.param({"unlocked_pets": -1}, id="negative-pets"),
+        pytest.param({"dungeon_levels": -1}, id="negative-dungeon-levels"),
+        pytest.param({"adventure_level": -1}, id="negative-adventure-level"),
         pytest.param(
             {"busy_times": [{"start_hour": 2, "end_hour": 1}]},
             id="reversed-busy-period",
@@ -101,14 +104,23 @@ def test_invalid_game_state_is_rejected_before_a_search_is_created(
     assert client.get("/api/runs").json()["items"] == []
 
 
-def test_growth_requires_unlocked_pets_before_a_search_can_start(client, game_input):
+def test_old_zero_player_settings_are_raised_to_one_for_profiles_and_new_runs(client, game_input, wait_for_search):
     game_input.current_levels[11] = 1
-
-    response = client.post("/api/runs", json={"input": game_input.model_dump()})
-
-    assert response.status_code == 400
-    assert "Growth" in response.json()["detail"]
-    assert client.get("/api/runs").json()["items"] == []
+    stats = ("unlocked_pets", "dungeon_levels", "adventure_level")
+    legacy_input = game_input.model_dump() | dict.fromkeys(stats, 0) | {"starting_path": [24]}
+    profile = client.post("/api/profiles", json={"name": "Legacy", "input": legacy_input})
+    assert profile.status_code == 200
+    assert all(profile.json()["input"][key] == 1 for key in stats)
+    created = client.post("/api/runs", json={
+        "input": legacy_input, "limits": {"max_iterations": 1, "time_limit_seconds": 1, "seed": 5},
+    })
+    assert created.status_code == 200
+    wait_for_search(created.json()["id"])
+    result = client.get(f"/api/runs/{created.json()['id']}").json()
+    assert all(result["input"][key] == 1 for key in stats)
+    assert result["result"]["final_resources"][11] > 0
+    assert result["input"]["current_levels"][0] == 0
+    assert result["input"]["resource_counts"][0] == 0
 
 
 def test_finished_search_can_be_opened_in_history_and_deleted(client, game_input, wait_for_search):

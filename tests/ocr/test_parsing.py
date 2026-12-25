@@ -15,7 +15,7 @@ def test_each_resource_keeps_its_level_speed_and_count(
 ):
     reading = recognized_grid(
         offset=offset, scale=scale, headings=headings,
-        overrides={("Cup", "count"): "Count: 5.125 E+6", ("Free Exp", "count"): "Count: O"},
+        overrides={("Hat", "count"): "Count: 5.125 E+6", ("Free Exp", "count"): "Count: O"},
     )
 
     result = parse_ocr_lines(*reading)
@@ -29,8 +29,8 @@ def test_each_resource_keeps_its_level_speed_and_count(
 
 def test_unreadable_numbers_stay_in_their_own_cells(recognized_grid, resource_values):
     reading = recognized_grid(overrides={
-        ("Candle", "speed"): None,
-        ("Broom", "count"): "Count: 1,5",
+        ("Flower", "speed"): None,
+        ("Sphere", "count"): "Count: 1,5",
     })
 
     result = parse_ocr_lines(*reading)
@@ -50,7 +50,7 @@ def test_conflicting_values_in_one_card_require_review(recognized_grid):
 
     assert result.levels[0] is None
     assert result.levels[1] == 10
-    assert "Ambiguous level for Grave Stone." in result.warnings
+    assert "Ambiguous level for Glove." in result.warnings
 
 
 @pytest.mark.parametrize("number_left,expected", [

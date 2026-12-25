@@ -1,24 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildRunRequest, getContinuationSeed, settingsMatch } from "./runContinuation.js";
-import { ACTIVE_STATUSES, DEFAULT_LIMITS, readWorkspace, writeWorkspace, reconcileWorkspace, inputAtTimeline, readChecklist, writeChecklist } from "./workspace.js";
+import { ACTIVE_STATUSES, DEFAULT_LIMITS, readWorkspace, writeWorkspace, reconcileWorkspace, inputAtTimeline } from "./workspace.js";
 import { useI18n } from "./I18nProvider.jsx";
-import { translate, localeFor } from "./i18n.js";
-import { durationParts, durationFromParts, formatScore, optimizerStatus } from "./runPresentation.js";
-import { buildUpgradePlan } from "./upgradePlan.js";
+import { localeFor } from "./i18n.js";
+import { durationParts, durationFromParts, formatScore, formatTime, optimizerStatus } from "./runPresentation.js";
+import AvailabilityEditor from "./AvailabilityEditor.jsx";
+import { draftInput, scheduleValid } from "./absence.js";
+import PlanPanel from "./PlanPanel.jsx";
+import ProgressReview from "./ProgressReview.jsx";
+import { useChecklist } from "./useChecklist.js";
 import { searchProgress, normalizeSearchLimits } from "./searchProgress.js";
 import { buildScoreChart } from "./scoreHistory.js";
 import { completedSearchSummary } from "./completedSearch.js";
 import { DEFAULT_OCR_ENGINE, readOcrEngine, writeOcrEngine } from "./ocrPreferences.js";
+import {
+  defaultInput, defaultStartingPath, eventName, initialGenerator, eventCurrency, isPreviousEvent,
+  labelsForRun, matchingPath, normalizePlayerSettings, playerValue, resourceLabels, rewardIndexes,
+  usesDefaultPath, weightLabels, withPlayerSettings,
+} from "./event.js";
 const PAGE_SIZE = 10;
-const resourceLabels = ["Grave Stone", "Spider Web", "Cup", "Moon", "Candle", "Broom", "Free Exp", "Skull", "Pet Stones", "Research Points", "Witch Hat", "Growth"];
-const weightKeys = ["event_currency", "free_exp", "pet_stones", "research_points", "growth"];
-const weightLabels = {
-  event_currency: "Witch Hat",
-  free_exp: "Free Exp",
-  pet_stones: "Pet Stones",
-  research_points: "Research Points",
-  growth: "Growth"
-};
+const weightKeys = Object.keys(defaultInput.weights);
 const statusLabels = {
   idle: "Ready",
   queued: "Queued",
@@ -28,58 +29,22 @@ const statusLabels = {
   failed: "Failed",
   interrupted: "Interrupted"
 };
-const defaultInput = {
-  duration_seconds: 14 * 24 * 3600,
-  current_levels: [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  resource_counts: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  unlocked_pets: 0,
-  dungeon_levels: 0,
-  adventure_level: 0,
-  weights: {
-    event_currency: 0.001,
-    free_exp: 0.00006,
-    pet_stones: 0.000035,
-    research_points: 0.00002,
-    growth: 0.00008
-  },
-  busy_times: [],
-  starting_path: []
-};
-function formatTime(seconds, language) {
-  const parts = durationParts(Math.ceil(Number(seconds) || 0));
-  const units = [["days", "{0}d"], ["hours", "{0}h"], ["minutes", "{0}m"], ["seconds", "{0}s"]];
-  return units.filter(([key]) => parts[key] > 0).map(([key, label]) => translate(label, language, [parts[key]])).join(" ") || translate("{0}s", language, [0]);
+function PlayerSetting({ label, value, onChange }) {
+  const [empty, setEmpty] = useState(false);
+  return <label>{label}
+    <input type="number" min="1" step="1" value={empty ? "" : value}
+      onBlur={() => setEmpty(false)}
+      onChange={event => {
+        setEmpty(event.target.value === "");
+        onChange(playerValue(event.target.value));
+      }} />
+  </label>;
 }
 function DurationInputs({ value, onChange, label }) {
   const { t } = useI18n();
   const parts = durationParts(value);
   const units = [["days", t("Days")], ["hours", t("Hours")], ["minutes", t("Minutes")], ["seconds", t("Seconds")]];
   return <div className="duration-field"><span>{label}</span><div className="duration-inputs">{units.map(([key, name]) => <label key={key}>{name}<input aria-label={`${label} ${name}`} type="number" min="0" max={key === "days" ? undefined : key === "hours" ? 23 : 59} value={parts[key]} onChange={(event) => onChange(durationFromParts({ ...parts, [key]: event.target.value }))} /></label>)}</div></div>;
-}
-function UpgradeBatch({ batch }) {
-  return <div className="upgrade-targets">{batch.upgrades.map((upgrade) => <div className="upgrade-target" key={upgrade.resourceIndex}><strong>{resourceLabels[upgrade.resourceIndex]}</strong><span>Level {upgrade.fromLevel !== upgrade.level && <>{upgrade.fromLevel} → </>}<b>{upgrade.level}</b></span><span>Speed {upgrade.fromSpeed !== upgrade.speed && <>{upgrade.fromSpeed} → </>}<b>{upgrade.speed}</b></span></div>)}</div>;
-}
-function FullPlan({ instanceId, run, groups, purchases }) {
-  const { t, language } = useI18n();
-  const [checked, setChecked] = useState(() => readChecklist(window.localStorage, instanceId, run.id));
-  const [saveFailed, setSaveFailed] = useState(false);
-  const editable = !ACTIVE_STATUSES.has(run.status);
-  const completed = purchases.filter(purchase => checked.includes(purchase.index)).length;
-  function toggle(index) {
-    const next = checked.includes(index) ? checked.filter(item => item !== index) : [...checked, index];
-    setChecked(next);
-    try {
-      writeChecklist(window.localStorage, instanceId, run.id, next);
-      setSaveFailed(false);
-    } catch {
-      setSaveFailed(true);
-    }
-  }
-  return <details className="technical-details"><summary>{t("Full plan ·")} {purchases.length} {t("purchases")} · {t("{0} done", [completed])}</summary>
-    <p>{editable ? t("Checks are saved in this browser for this plan.") : t("Checks are available when the search finishes.")}</p>
-    {saveFailed && <p role="alert">{t("Could not save checkmarks in this browser.")}</p>}
-    {groups.map(group => <details className="purchase-day" key={group.day}><summary>{t("Day")} {group.day + 1} · {t("{0} of {1} done", [group.purchases.filter(purchase => checked.includes(purchase.index)).length, group.purchases.length])}</summary>{group.purchases.map(purchase => <label className={`purchase-row${checked.includes(purchase.index) ? " purchase-done" : ""}`} key={purchase.index}><input type="checkbox" disabled={!editable} checked={checked.includes(purchase.index)} onChange={() => toggle(purchase.index)} /><span>{formatTime(purchase.elapsed_seconds, language)}</span><strong>{purchase.upgrade_name}</strong><small>{t("level")} {purchase.level_after}</small></label>)}</details>)}
-  </details>;
 }
 function ScoreHistoryChart({ history, elapsedSeconds }) {
   const { t, language } = useI18n();
@@ -144,6 +109,10 @@ function formatNumber(value, fractionDigits = 0, language) {
     maximumFractionDigits: fractionDigits
   });
 }
+function formatRate(rate, language) {
+  // One Present per 5,000 seconds would otherwise look like a stopped generator.
+  return formatNumber(rate, rate < 0.01 ? 6 : 2, language);
+}
 async function request(path, options = {}) {
   const response = await fetch(path, {
     signal: AbortSignal.timeout(15000),
@@ -172,6 +141,7 @@ function RunSettingsSummary({
   } = useI18n();
   if (!savedRun?.input) return null;
   const limits = savedRun.limits;
+  const calendar = savedRun.input.calendar;
   return <div className={compact ? "run-settings compact" : "run-settings"}>
       {!compact && <h3>{t("Run settings")}</h3>}
       <div className="settings-summary">
@@ -179,6 +149,7 @@ function RunSettingsSummary({
         <span>{t("Horizon")} <strong>{formatTime(savedRun.input.duration_seconds, language)}</strong></span>
         <span>{t("Limits")} <strong>{limits ? limits.max_iterations != null ? t("{0}s / {1} iterations", [limits.time_limit_seconds, formatNumber(limits.max_iterations, 0, language)]) : formatTime(limits.time_limit_seconds, language) : "—"}</strong></span>
         <span>{t("Game context")} <strong>{savedRun.input.unlocked_pets} {t("pets /")} {savedRun.input.dungeon_levels} {t("dungeon levels /")} {savedRun.input.adventure_level} {t("adventure level")}</strong></span>
+        {calendar?.rules.length > 0 && <span>{t("Absence calendar")} <strong>{calendar.time_zone} · {t("Intervals in plan: {0}", [calendar.intervals.length])}</strong></span>}
       </div>
     </div>;
 }
@@ -269,6 +240,11 @@ function OcrImportDialog({
         // A screenshot can need up to six OCR passes, each with a 15-second limit.
         signal: AbortSignal.timeout(120000)
       });
+      if (parsed.detected_event && parsed.detected_event !== eventName) {
+        setMessage(t("This screenshot shows {0}. Choose a {1} screenshot. Your game state has not changed.", [parsed.detected_event, eventName]));
+        setStage("error");
+        return;
+      }
       setDraft({
         levels: parsed.levels.map(value => value ?? ""),
         speeds: parsed.speeds.map(value => value ?? ""),
@@ -398,7 +374,8 @@ export default function App() {
     setLanguage
   } = useI18n();
   const [restored] = useState(() => readWorkspace(window.localStorage, defaultInput));
-  const [input, setInput] = useState(restored.input);
+  const [draft, setInput] = useState(restored.input);
+  const input = useMemo(() => normalizePlayerSettings(draft), [draft]);
   const [limits, setLimits] = useState(restored.limits);
   const [engineId, setEngineId] = useState(restored.engineId || "cpp-local-search");
   const [instanceId, setInstanceId] = useState(restored.instanceId || null);
@@ -425,6 +402,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [ocrOpen, setOcrOpen] = useState(false);
+  const [reviewRunId, setReviewRunId] = useState(null);
   const [isStarting, setIsStarting] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [undo, setUndo] = useState(null);
@@ -475,10 +453,17 @@ export default function App() {
   }, []);
   const closeOcr = useCallback(() => setOcrOpen(false), []);
   const selectedEngine = engines.find(engine => engine.id === engineId);
+  const preset = useMemo(() => selectedEngine ? matchingPath(selectedEngine.resource_labels) : defaultStartingPath, [selectedEngine]);
+  const log = useChecklist(instanceReady ? instanceId : null, run);
+  const calendarValid = scheduleValid(input);
+  const legacyCalendar = Boolean(selectedEngine && !selectedEngine.capabilities?.includes("absence-calendar"));
   const runActive = ACTIVE_STATUSES.has(activeRun?.status) || isStarting;
   const globalStatus = optimizerStatus({ connection, activeRun, starting: isStarting });
   const globalLabels = { ready: "Ready", running: "Running", connecting: "Connecting", disconnected: "Disconnected" };
   const bestResult = run?.result;
+  const archived = isPreviousEvent(run);
+  const planLabels = labelsForRun(run);
+  const gridLabels = preview ? planLabels : resourceLabels;
   const completedSummary = completedSearchSummary(run, activeRun);
   const bestPath = bestResult?.path || [];
   const bestPurchases = bestResult?.purchases || [];
@@ -486,37 +471,39 @@ export default function App() {
     input,
     engineId,
     engineVersion: selectedEngine?.version,
-    run,
+    engineLabels: selectedEngine?.resource_labels,
+    legacyCalendar,
+    run: archived ? null : run,
     runStatus: run?.status,
     bestPath
   };
   const continuationSeed = getContinuationSeed(continuationOptions);
   const continuationAvailable = Boolean(continuationSeed);
-  const stale = Boolean(run && (run.engine_id !== engineId || !settingsMatch(input, run.input)));
+  const defaultPathSelected = usesDefaultPath(input.starting_path);
+  const pathCsv = (defaultPathSelected ? preset : input.starting_path).join(",");
+  const reviewEnabled = !runActive && !archived && run?.engine_version === selectedEngine?.version
+    && selectedEngine?.capabilities?.includes("checklist-replay") && Boolean(run?.created_at);
+  const reviewBeforeSearch = reviewEnabled && log.completed > 0 && continuationAvailable &&
+    input.duration_seconds === run.input.duration_seconds &&
+    input.current_levels.every((value, i) => value === run.input.current_levels[i]) &&
+    input.resource_counts.every((value, i) => value === run.input.resource_counts[i]);
+  const stale = Boolean(run && (archived || run.engine_id !== engineId || !settingsMatch(input, run.input)));
   const forecastDuration = run?.input.duration_seconds || input.duration_seconds;
   const timelinePercent = Math.min(100, timelineSeconds / forecastDuration * 100);
   const remainingSeconds = Math.max(0, forecastDuration - timelineSeconds);
-  const growthReady = input.unlocked_pets > 0 || input.current_levels[11] <= 0 && input.resource_counts[11] <= 0;
+  const oldGrowthPlan = !archived && run?.input.unlocked_pets === 0;
   const gridInput = preview && run ? run.input : input;
   const gridState = preview && timeline ? timeline : {
     levels: gridInput.current_levels,
     resources: gridInput.resource_counts,
     production_rates: null
   };
-  const upgradePlan = useMemo(() => buildUpgradePlan(bestPurchases, run?.input.current_levels), [bestPurchases, run?.input.current_levels]);
-  const sourceLabel = sourceInfo.kind === "ocr" ? t("Imported at {0}", [new Date(sourceInfo.at).toLocaleTimeString(localeFor(language), { hour: "2-digit", minute: "2-digit" })]) : sourceInfo.kind === "profile" ? t("Profile: {0}", [sourceInfo.name]) : sourceInfo.kind === "run" ? t("From run #{0}", [sourceInfo.id]) : sourceInfo.kind === "forecast" ? t("Forecast from run #{0}", [sourceInfo.id]) : "";
-  const purchaseGroups = useMemo(() => {
-    const groups = new Map();
-    bestPurchases.forEach(purchase => {
-      const day = Math.floor(purchase.elapsed_seconds / 86400);
-      if (!groups.has(day)) groups.set(day, []);
-      groups.get(day).push(purchase);
-    });
-    return Array.from(groups.entries()).map(([day, purchases]) => ({
-      day,
-      purchases
-    }));
-  }, [bestPurchases]);
+  const sourceLabel = sourceInfo.kind === "ocr"
+    ? t("Imported at {0}", [new Date(sourceInfo.at).toLocaleTimeString(localeFor(language), { hour: "2-digit", minute: "2-digit" })])
+    : sourceInfo.kind === "profile" ? t("Profile: {0}", [sourceInfo.name])
+      : sourceInfo.kind === "run" ? t("From run #{0}", [sourceInfo.id])
+        : sourceInfo.kind === "forecast" ? t("Forecast from run #{0}", [sourceInfo.id])
+          : sourceInfo.kind === "checks" ? t("From checks in run #{0}", [sourceInfo.id]) : "";
   useEffect(() => {
     try {
       writeWorkspace(window.localStorage, {
@@ -675,7 +662,7 @@ export default function App() {
       ...input,
       current_levels: levels,
       resource_counts: parsed.counts,
-      starting_path: [],
+      starting_path: [...defaultStartingPath],
       ...(parsed.duration_seconds != null ? { duration_seconds: parsed.duration_seconds } : {})
     });
     setSourceInfo({ kind: "ocr", at: Date.now() });
@@ -694,7 +681,7 @@ export default function App() {
   }
   async function loadRunSettings(savedRun) {
     if (!instanceReady || !await confirmInstance()) return;
-    setInput({ ...structuredClone(savedRun.input), starting_path: [] });
+    setInput({ ...draftInput(structuredClone(savedRun.input)), starting_path: [...preset] });
     setLimits(normalizeSearchLimits({
       ...DEFAULT_LIMITS,
       ...savedRun.limits
@@ -705,13 +692,10 @@ export default function App() {
     setUndo(null);
     setNotice(t("Settings from run #{0} loaded. Check this saved snapshot against the game.", [savedRun.id]));
   }
-  async function startRun() {
+  async function startRun(next = input) {
     if (!instanceReady || startGuard.current || runActive) return;
-    if (input.duration_seconds <= 0) { setError(t("Event time must be greater than zero.")); return; }
-    if (!growthReady) {
-      setError(t("Enter your unlocked pet count to calculate Growth."));
-      return;
-    }
+    if (next.duration_seconds <= 0) { setError(t("Event time must be greater than zero.")); return; }
+    if (!scheduleValid(next)) { setError(t("Check your absence times in Settings.")); return; }
     startGuard.current = true;
     setIsStarting(true);
     setError("");
@@ -721,12 +705,12 @@ export default function App() {
       const requestInstanceId = instanceRef.current;
       const created = await request("/api/runs", {
         method: "POST",
-        body: JSON.stringify(buildRunRequest(continuationOptions, normalizeSearchLimits(limits)))
+        body: JSON.stringify(buildRunRequest({ ...continuationOptions, input: next }, normalizeSearchLimits(limits)))
       });
       if (instanceRef.current !== requestInstanceId) return;
-      if (continuationSeed) {
+      if (continuationSeed && next === input) {
         setInput(current => current.starting_path === input.starting_path
-          ? { ...current, starting_path: [] } : current);
+          ? { ...current, starting_path: [...defaultStartingPath] } : current);
       }
       setRun(created);
       setSelectedRunId(created.id);
@@ -778,14 +762,21 @@ export default function App() {
     setUndo(null);
     setNotice(t("Original game state restored."));
   }
-  function updateBusyTime(index, key, value) {
-    setInput({
-      ...input,
-      busy_times: input.busy_times.map((busy, i) => i === index ? {
-        ...busy,
-        [key]: Number(value)
-      } : busy)
-    });
+  async function applyProgress(state, recalculate) {
+    if (!instanceReady || runActive || !run || !await confirmInstance()) return;
+    const updated = inputAtTimeline(run.input, state, input);
+    setUndo({ input: structuredClone(input), engineId, sourceInfo });
+    setReviewRunId(null);
+    setEngineId(run.engine_id);
+    setInput(updated);
+    setPreview(false);
+    setSourceInfo({ kind: "checks", id: run.id });
+    if (recalculate) await startRun(updated);
+    else setNotice(t("Checked purchases applied. Review the counts before continuing."));
+  }
+  function showCalendar() {
+    setView("settings");
+    requestAnimationFrame(() => document.getElementById("absence-calendar")?.scrollIntoView({ block: "start" }));
   }
   async function saveProfile(copy = false) {
     if (!instanceReady || isSavingProfile) return;
@@ -818,11 +809,20 @@ export default function App() {
   }
   async function loadProfile(profile) {
     if (!instanceReady || !await confirmInstance()) return;
-    setInput({ ...structuredClone(profile.input), duration_seconds: input.duration_seconds });
     setLimits(normalizeSearchLimits({
       ...DEFAULT_LIMITS,
       ...profile.limits
     }));
+    if (isPreviousEvent(profile)) {
+      setInput(withPlayerSettings(input, profile.input));
+      setProfileId(null);
+      setProfileName(`${profile.name} · ${eventName}`);
+      setPreview(false);
+      setUndo(null);
+      setNotice(t("Player settings and weights copied. Current event progress was kept."));
+      return;
+    }
+    setInput({ ...draftInput(structuredClone(profile.input)), duration_seconds: input.duration_seconds });
     setEngineId(profile.engine_id);
     setProfileId(profile.id);
     setProfileName(profile.name);
@@ -870,32 +870,44 @@ export default function App() {
       setError(err.message);
     }
   }
-  function applyStartingPathCsv(value) {
-    if (!value.trim()) {
-      setInput({
-        ...input,
-        starting_path: []
-      });
-      return;
+  function chooseStartingPath(path) {
+    setInput(current => ({ ...current, starting_path: [...path] }));
+    // Choosing a new starting path starts a fresh search. The saved plan stays in History.
+    if (selectedRunId && !runActive) {
+      setSelectedRunId(null);
+      setRun(null);
+      setPreview(false);
+      setTimeline(null);
     }
+    setError("");
+  }
+  function applyStartingPathCsv(field) {
+    const value = field.value.trim().replace(/^\{([\s\S]*)\}$/, "$1");
     const path = value.split(",").map(item => item.trim()).filter(Boolean).map(Number);
     if (path.some(item => !Number.isInteger(item) || item < 0 || item > 24)) {
       setError(t("The path must contain whole numbers from 0 to 24."));
       return;
     }
-    setInput({
-      ...input,
-      starting_path: path
-    });
-    setError("");
+    const selected = path.length ? path : preset;
+    field.value = selected.join(",");
+    if (field.value !== pathCsv) chooseStartingPath(selected);
+    else setError("");
   }
   const navigation = [["dashboard", t("Planner"), "01"], ["runs", t("History"), "02"], ["settings", t("Settings"), "03"]];
   return <main className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark">IT</div><div><h1>ITRTG</h1><p>Halloween 2026</p></div></div>
+        <div className="brand"><div className="brand-mark">IT</div><div><h1>ITRTG</h1><p>{eventName}</p></div></div>
         <nav aria-label={t("Main navigation")}>{navigation.map(([key, label, index]) => <button className={view === key ? "active" : ""} key={key} onClick={() => setView(key)}><span>{index}</span>{label}</button>)}</nav>
         <div className="status-block"><span className={`status-dot ${globalStatus}`} /><div><small>{t("Optimizer")}</small><strong>{t(globalLabels[globalStatus])}</strong></div></div>
-        <label className="language-picker">{t("Language")}<select aria-label={t("Language")} value={language} onChange={event => setLanguage(event.target.value)}><option value="en">English</option><option value="ru">Русский</option></select></label><small className="save-status" role="status">{saved ? t("Saved in this browser") : t("Could not save the draft")}</small><details className="event-note sidebar-event-note"><summary>{t("About event data")}</summary><p>{t("Costs match the Discord report. Ingredients and production times are assumed from the summer event.")}</p></details>
+        <label className="language-picker">{t("Language")}<select aria-label={t("Language")} value={language} onChange={event => setLanguage(event.target.value)}><option value="en">English</option><option value="ru">Русский</option></select></label>
+        <small className="save-status" role="status">{saved ? t("Saved in this browser") : t("Could not save the draft")}</small>
+        <details className="event-note sidebar-event-note">
+          <summary>{t("About event data")}</summary>
+          <p>{t("You start with {0} {1} at level {2}. The event currency is {3}, with a limit of {4}. Import a fresh screenshot to update your resources and timer.", [
+            formatNumber(initialGenerator.initial_count, 0, language), initialGenerator.label, initialGenerator.initial_level,
+            eventCurrency.label, formatNumber(eventCurrency.cap, 0, language),
+          ])}</p>
+        </details>
       </aside>
       <section className="workspace">
         {connection === "disconnected" && <div className="banner danger">{t("Cannot reach the backend. Reconnecting automatically.")}</div>}
@@ -904,66 +916,115 @@ export default function App() {
         {activeRun && <ActiveSearch key={activeRun.id} run={activeRun} connection={connection} onShow={() => openRun(activeRun)} onStop={stopRun} />}
 
         {view === "dashboard" && <>
-          <section className="page-header"><h2>{t("Planner")}</h2><button className="button secondary" onClick={() => setOcrOpen(true)}>{t("Import screenshot")}</button></section>
+          <section className="page-header">
+            <h2>{t("Planner")}</h2>
+            <div className="actions">
+              <button className="button ghost" onClick={showCalendar}>
+                {t("Absences")} {input.calendar?.rules?.length || input.busy_times.length ? "· " + ((input.calendar?.rules?.length || 0) + input.busy_times.length) : ""}
+              </button>
+              <button className="button secondary" onClick={() => setOcrOpen(true)}>{t("Import screenshot")}</button>
+            </div>
+          </section>
           {completedSummary && <CompletedSearch run={run} summary={completedSummary} />}
-          <section className="section-card planner-controls"><DurationInputs value={input.duration_seconds} label={t("Time until event ends")} onChange={(value) => setInput({ ...input, duration_seconds: value })} /><label className="search-budget">{t("Search time, seconds")}<input type="number" min="0.1" max="3600" value={limits.time_limit_seconds} onChange={(event) => setLimits({ ...limits, time_limit_seconds: Number(event.target.value) })} /></label><button className="button" disabled={!instanceReady || runActive || !growthReady || input.duration_seconds <= 0 || connection !== "connected"} onClick={startRun}>{isStarting ? t("Starting…") : continuationSeed?.mode === "trimmed" ? t("Improve remaining plan") : continuationAvailable ? t("Continue search") : t("Calculate plan")}</button>{input.duration_seconds <= 0 && <small className="field-error">{t("Event time must be greater than zero.")}</small>}</section>
-          {!growthReady && <div className="readiness-warning"><span>{t("Enter your unlocked pet count for Growth.")}</span><button className="button ghost" onClick={() => setView("settings")}>{t("Settings")}</button></div>}
-          {stale && <div className="readiness-warning">{continuationSeed?.mode === "trimmed" ? <span>{t("Starting from run #{0}: {1} completed purchases skipped.", [run.id, continuationSeed.removedPurchases])}</span> : <><span>{t("Inputs changed. Run #")}{run.id} {t("is still available for the previous settings.")}</span><button className="button ghost" onClick={() => loadRunSettings(run)}>{t("Load its settings")}</button></>}</div>}
+          <section className="section-card planner-controls">
+            <DurationInputs value={input.duration_seconds} label={t("Time until event ends")} onChange={value => setInput({ ...input, duration_seconds: value })} />
+            <label className="search-budget">{t("Search time, seconds")}<input type="number" min="0.1" max="3600" value={limits.time_limit_seconds}
+              onChange={event => setLimits({ ...limits, time_limit_seconds: Number(event.target.value) })} /></label>
+            <button className="button" disabled={!instanceReady || runActive || !calendarValid || input.duration_seconds <= 0 || connection !== "connected"}
+              onClick={() => reviewBeforeSearch ? setReviewRunId(run.id) : startRun()}>
+              {isStarting ? t("Starting…") : reviewBeforeSearch ? t("Review before recalculating") : continuationSeed?.mode === "trimmed"
+                ? t("Improve remaining plan") : continuationAvailable ? t("Continue search") : t("Calculate plan")}
+            </button>
+            {input.duration_seconds <= 0 && <small className="field-error">{t("Event time must be greater than zero.")}</small>}
+            {!calendarValid && <small className="field-error">{t("Check your absence times in Settings.")}</small>}
+          </section>
+          {legacyCalendar && <div className="readiness-warning">{t("Restart start.cmd to enable progress review and saved calendar rules.")}</div>}
+          {oldGrowthPlan && <div className="readiness-warning">
+            {t("This saved result used zero pets. Calculate a new plan to include Growth.")}
+          </div>}
+          {archived && <div className="readiness-warning">
+            <span>{t("This plan belongs to Halloween 2026. Your current event progress is unchanged.")}</span>
+            <button className="button ghost" onClick={() => {
+              setSelectedRunId(null);
+              setRun(null);
+              setTimeline(null);
+              setPreview(false);
+            }}>{t("Back to {0}", [eventName])}</button>
+          </div>}
+          {stale && !archived && !oldGrowthPlan && <div className="readiness-warning">{continuationSeed?.mode === "trimmed" ? <span>{t("Starting from run #{0}: {1} completed purchases skipped.", [run.id, continuationSeed.removedPurchases])}</span> : <><span>{t("Inputs changed. Run #")}{run.id} {t("is still available for the previous settings.")}</span><button className="button ghost" onClick={() => loadRunSettings(run)}>{t("Load its settings")}</button></>}</div>}
           {run?.error && <div className="banner danger">{t(run.error)}</div>}
-          {run?.status === "interrupted" && !continuationAvailable && <div className="readiness-warning">{t("The search was interrupted.")} {run.result ? t("Load its settings to continue from the saved best path.") : t("No path was saved yet. Load its settings and start a new search.")}</div>}
-          {bestResult && <section className="section-card path-panel"><div className="section-heading"><h3>{!stale && !preview && ["manual", "ocr"].includes(sourceInfo.kind) ? t("Available now") : t("At the start of this plan")}</h3></div>{upgradePlan.now ? <UpgradeBatch batch={upgradePlan.now} /> : <p className="empty-state compact">{t("No upgrades at the start of this plan.")}</p>}
-            {upgradePlan.next.length > 0 && <><h3>{t("Next steps")}</h3><ol className="next-upgrades">{upgradePlan.next.map((batch) => <li key={batch.elapsed_seconds}><strong className="upgrade-time">{t("After {0} from plan start", [formatTime(batch.elapsed_seconds, language)])}</strong><UpgradeBatch batch={batch} /></li>)}</ol></>}
-            {instanceReady && <FullPlan key={`${instanceId}:${run.id}`} instanceId={instanceId} run={run} groups={purchaseGroups} purchases={bestPurchases} />}
-          </section>}
+          {!archived && run?.status === "interrupted" && !continuationAvailable && <div className="readiness-warning">{t("The search was interrupted.")} {run.result ? t("Load its settings to continue from the saved best path.") : t("No path was saved yet. Load its settings and start a new search.")}</div>}
+          {bestResult && instanceReady && <PlanPanel key={instanceId + ":" + run.id} run={run} currentInput={input}
+            labels={planLabels} log={log} stale={stale} archived={archived} reviewEnabled={reviewEnabled} request={request}
+            onReview={() => setReviewRunId(run.id)} />}
           <section className="section-card state-section">
             <div className="section-heading"><h3>{preview ? t("Forecast #{0} at {1}", [run?.id || "…", formatTime(timelineSeconds, language)]) : t("Game state")}</h3>{!preview && sourceLabel && <small className="source-label" title={sourceInfo.at ? new Date(sourceInfo.at).toLocaleString(localeFor(language)) : undefined}>{sourceLabel}</small>}<div className="actions"><button className={`button ${!preview ? "secondary" : "ghost"}`} onClick={() => setPreview(false)}>{t("Edit")}</button><button className={`button ${preview ? "secondary" : "ghost"}`} disabled={!run?.result} onClick={() => setPreview(true)}>{t("Forecast")}</button></div></div>
             {preview && !timeline && <p role="status">{t("Loading forecast…")}</p>}
-            <div className="resource-grid">{resourceLabels.map((label, index) => <article className="resource-card" key={label}><header><span>{String(index + 1).padStart(2, "0")}</span><strong>{label}</strong>{gridState.production_rates && <small>{formatNumber(gridState.production_rates[index], 2, language)}{t("/s")}</small>}</header><div className="resource-fields"><label>Level<input aria-label={`${label} Level`} type="number" min="0" value={gridState.levels[index] ?? 0} onChange={event => updateLevel(index, event.target.value)} disabled={preview} /></label><label>Speed<input aria-label={`${label} Speed`} type="number" min="0" max="10" value={gridState.levels[index + 12] ?? 0} onChange={event => updateSpeed(index, event.target.value)} disabled={preview} /></label><label>Count<input aria-label={`${label} Count`} type="number" min="0" value={Math.round(gridState.resources[index] ?? 0)} onChange={event => updateCount(index, event.target.value)} disabled={preview} /></label></div></article>)}</div>
+            <div className="resource-grid">{gridLabels.map((label, index) => <article className="resource-card" key={label}><header><span>{String(index + 1).padStart(2, "0")}</span><strong>{label}</strong>{gridState.production_rates && <small>{formatRate(gridState.production_rates[index], language)}{t("/s")}</small>}</header><div className="resource-fields"><label>Level<input aria-label={`${label} Level`} type="number" min="0" value={gridState.levels[index] ?? 0} onChange={event => updateLevel(index, event.target.value)} disabled={preview} /></label><label>Speed<input aria-label={`${label} Speed`} type="number" min="0" max="10" value={gridState.levels[index + 12] ?? 0} onChange={event => updateSpeed(index, event.target.value)} disabled={preview} /></label><label>Count<input aria-label={`${label} Count`} type="number" min="0" value={Math.floor(gridState.resources[index] ?? 0)} onChange={event => updateCount(index, event.target.value)} disabled={preview} /></label></div></article>)}</div>
           </section>
           {run && <section className="section-card timeline-panel">
             <div className="section-heading"><h3>{t("Run #")}{run.id} · {t(statusLabels[run.status])}</h3><span>{t("Horizon")} {formatTime(forecastDuration, language)}</span></div>
-            {bestResult && <div className="reward-grid">{[10, 6, 8, 9, 11].map(index => <div key={index}><span>{resourceLabels[index]}</span><strong>{formatNumber(bestResult.final_resources[index], 0, language)}</strong></div>)}</div>}
+            {bestResult && <div className="reward-grid">{(archived ? [10, 6, 8, 9, 11] : rewardIndexes).map(index => <div key={index}>
+              <span>{planLabels[index]}</span>
+              <strong>{formatNumber(Math.floor(bestResult.final_resources[index]), 0, language)}</strong>
+              {bestResult.reward_caps?.[index] > 0 && <small>{t("Limit {0}", [formatNumber(bestResult.reward_caps[index], 0, language)])}</small>}
+            </div>)}</div>}
             <div className="timeline-control"><input aria-label={t("Timeline time")} type="range" min="0" max={forecastDuration} value={timelineSeconds} disabled={!bestResult} onChange={event => {
               setPreview(true);
               setTimelineSeconds(Number(event.target.value));
             }} /><div className="timeline-ticks"><span>{t("Start")}</span><span>{formatTime(timelineSeconds, language)}</span><span>{formatTime(forecastDuration, language)}</span></div></div>
-            <div className="actions"><button className="button secondary" disabled={!preview || !timeline || remainingSeconds <= 0} onClick={useTimelineAsStart}>{t("Adopt forecast as current state")}</button><button className="button ghost" onClick={() => loadRunSettings(run)}>{t("Load run settings")}</button></div>
+            {!archived && <div className="actions"><button className="button secondary" disabled={!preview || !timeline || remainingSeconds <= 0} onClick={useTimelineAsStart}>{t("Adopt forecast as current state")}</button><button className="button ghost" onClick={() => loadRunSettings(run)}>{t("Load run settings")}</button></div>}
             <details className="technical-details"><summary>{t("Run details")}</summary><RunSettingsSummary savedRun={run} /><p>{t("Optimization points")}: {formatScore(bestResult?.score, localeFor(language))} {t("· Purchases:")} {bestPurchases.length}</p><button className="button ghost" disabled={!bestPath.length} onClick={() => navigator.clipboard.writeText(bestPath.join(",")).then(() => setNotice(t("Path CSV copied."))).catch(err => setError(err.message))}>{t("Copy CSV")}</button></details>
           </section>}
 
         </>}
 
         {view === "runs" && <section className="section-card runs-page"><div className="page-header compact"><h2>{t("History")}</h2><button className="button ghost" onClick={() => loadRuns().catch(err => setError(err.message))}>{t("Refresh")}</button></div>{!runs.length ? <div className="empty-state compact">{t("No saved runs yet.")}</div> : <div className="run-history">{runs.map(item => <article className="history-row" key={item.id}>
-          <div className="history-main"><strong>{item.created_at ? new Date(item.created_at).toLocaleString(localeFor(language), { dateStyle: "medium", timeStyle: "short" }) : t("Run #{0}", [item.id])}</strong><span className="run-status">{t(statusLabels[item.status])}</span><small>{t("Forecast period: {0}", [formatTime(item.input.duration_seconds, language)])}</small></div>
+          <div className="history-main">{isPreviousEvent(item) && <small>Halloween 2026</small>}<strong>{item.created_at ? new Date(item.created_at).toLocaleString(localeFor(language), { dateStyle: "medium", timeStyle: "short" }) : t("Run #{0}", [item.id])}</strong><span className="run-status">{t(statusLabels[item.status])}</span><small>{t("Forecast period: {0}", [formatTime(item.input.duration_seconds, language)])}</small></div>
           <div className="history-score"><span>{t("Optimization points")}</span><strong>{formatScore(item.score ?? item.result?.score, localeFor(language))}</strong></div>
-          <div className="history-actions"><button className="button secondary" onClick={() => openRun(item)}>{t("Open plan")}</button><details className="history-menu"><summary>{t("More")}</summary><div className="history-menu-items"><button className="button ghost" onClick={() => { openRun(item); loadRunSettings(item); }}>{t("Load to continue")}</button><button className="button danger subtle" disabled={ACTIVE_STATUSES.has(item.status)} onClick={() => deleteRun(item)}>{t("Delete")}</button></div></details></div>
+          <div className="history-actions"><button className="button secondary" onClick={() => openRun(item)}>{t("Open plan")}</button><details className="history-menu"><summary>{t("More")}</summary><div className="history-menu-items">{!isPreviousEvent(item) && <button className="button ghost" onClick={() => { openRun(item); loadRunSettings(item); }}>{t("Load to continue")}</button>}<button className="button danger subtle" disabled={ACTIVE_STATUSES.has(item.status)} onClick={() => deleteRun(item)}>{t("Delete")}</button></div></details></div>
         </article>)}</div>}<Pagination page={runPage} total={runTotal} pageSize={PAGE_SIZE} onPageChange={setRunPage} /></section>}
 
         {view === "settings" && <section className="settings-page"><div className="page-header"><h2>{t("Settings")}</h2><button className="button" disabled={!instanceReady || isSavingProfile} onClick={() => saveProfile(false)}>{profileId ? t("Save profile changes") : t("Save profile")}</button></div><div className="settings-layout">
-          <section className="section-card settings-section"><h3>{t("Game")}</h3><div className="form-grid three">{[["unlocked_pets", t("Unlocked pets")], ["dungeon_levels", t("Dungeon levels")], ["adventure_level", t("Adventure level")]].map(([key, label]) => <label key={key}>{label}<input type="number" min="0" value={input[key]} onChange={event => setInput({
-                  ...input,
-                  [key]: Math.max(0, Math.trunc(Number(event.target.value) || 0))
-                })} /></label>)}</div></section>
-          <section className="section-card settings-section"><div className="section-heading"><h3>{t("Busy periods")}</h3><button className="button ghost" onClick={() => setInput({
-                ...input,
-                busy_times: [...input.busy_times, {
-                  start_hour: 0,
-                  end_hour: 1
-                }]
-              })}>{t("Add")}</button></div><small>{t("Hours from the start of the simulation")}</small>{input.busy_times.map((busy, index) => <div className="busy-row" key={index}><label>{t("From")}<input type="number" min="0" value={busy.start_hour} onChange={event => updateBusyTime(index, "start_hour", event.target.value)} /></label><label>{t("To")}<input type="number" min="0" value={busy.end_hour} onChange={event => updateBusyTime(index, "end_hour", event.target.value)} /></label><button className="button ghost" onClick={() => setInput({
-                ...input,
-                busy_times: input.busy_times.filter((_, i) => i !== index)
-              })}>{t("Delete")}</button></div>)}</section>
+          <section className="section-card settings-section">
+            <h3>{t("Game")}</h3>
+            <div className="form-grid three">
+              {[["unlocked_pets", t("Unlocked pets")], ["dungeon_levels", t("Dungeon levels (top 50)")],
+                ["adventure_level", t("Adventure level")]].map(([key, label]) =>
+                <PlayerSetting key={key} label={label} value={input[key]}
+                  onChange={value => setInput(current => ({ ...current, [key]: value }))} />)}
+            </div>
+            <small>{t("The minimum is 1. Enter your actual stats for accurate Growth, Free Exp and Research Points.")}</small>
+          </section>
+          <AvailabilityEditor input={input} setInput={setInput} />
           <details className="section-card settings-section advanced-settings"><summary>{t("Advanced search settings")}</summary><div className="weights-grid">{weightKeys.map(key => <label key={key}>{weightLabels[key]}<input type="number" step="0.000001" value={input.weights[key]} onChange={event => setInput({
                   ...input,
                   weights: {
                     ...input.weights,
                     [key]: Number(event.target.value)
                   }
-                })} /></label>)}</div><label>{t("Starting path CSV")}<input key={JSON.stringify(input.starting_path)} defaultValue={input.starting_path.join(",")} onBlur={event => applyStartingPathCsv(event.target.value)} /></label>{engines.length > 1 && <label>{t("Engine")}<select value={engineId} onChange={event => setEngineId(event.target.value)}>{engines.map(engine => <option key={engine.id} value={engine.id}>{engine.name}</option>)}</select></label>}</details>
-          <section className="section-card profiles-section"><div className="section-heading"><h3>{t("Profiles")}</h3>{profileId && <button className="button ghost" disabled={!instanceReady || isSavingProfile} onClick={() => saveProfile(true)}>{t("Save a copy")}</button>}</div><label>{t("Name")}<input value={profileName} onChange={event => setProfileName(event.target.value)} /></label><div className="profiles">{profiles.map(profile => <article className="profile-card" key={profile.id}><div><strong>{profile.name}{profile.id === profileId ? t(" · selected") : ""}</strong></div><div className="profile-actions"><button className="button secondary" onClick={() => loadProfile(profile)}>{t("Load")}</button><button className="button danger subtle" onClick={() => deleteProfile(profile.id)}>{t("Delete")}</button></div></article>)}</div><Pagination page={profilePage} total={profileTotal} pageSize={PAGE_SIZE} onPageChange={setProfilePage} /></section>
+                })} /></label>)}</div>
+            <div className="starting-path">
+              <label>{t("Starting path CSV")}
+                <textarea spellCheck={false} key={pathCsv} defaultValue={pathCsv} disabled={runActive} onBlur={event => applyStartingPathCsv(event.currentTarget)} />
+              </label>
+              <small>{continuationAvailable
+                ? t("Continuing uses the best saved path. Choose the default to start a new search.")
+                : defaultPathSelected && !preset.length
+                  ? t("No matching upgrade set. This event uses automatic planning.")
+                : defaultPathSelected
+                  ? t("Default path · {0} purchases. Upgrades already bought are skipped.", [preset.length - 1])
+                  : t("Custom path. Clear the field to restore the default.")}</small>
+              {(!defaultPathSelected || continuationAvailable) && <button className="button secondary" disabled={runActive} onClick={() => chooseStartingPath(preset)}>{t("Use default path")}</button>}
+            </div>
+            {engines.length > 1 && <label>{t("Engine")}<select value={engineId} onChange={event => setEngineId(event.target.value)}>{engines.map(engine => <option key={engine.id} value={engine.id}>{engine.name}</option>)}</select></label>}</details>
+          <section className="section-card profiles-section"><div className="section-heading"><h3>{t("Profiles")}</h3>{profileId && <button className="button ghost" disabled={!instanceReady || isSavingProfile} onClick={() => saveProfile(true)}>{t("Save a copy")}</button>}</div><label>{t("Name")}<input value={profileName} onChange={event => setProfileName(event.target.value)} /></label><div className="profiles">{profiles.map(profile => <article className="profile-card" key={profile.id}><div><strong>{profile.name}{profile.id === profileId ? t(" · selected") : ""}</strong>{isPreviousEvent(profile) && <small>Halloween 2026</small>}</div><div className="profile-actions"><button className="button secondary" onClick={() => loadProfile(profile)}>{isPreviousEvent(profile) ? t("Copy settings") : t("Load")}</button><button className="button danger subtle" onClick={() => deleteProfile(profile.id)}>{t("Delete")}</button></div></article>)}</div><Pagination page={profilePage} total={profileTotal} pageSize={PAGE_SIZE} onPageChange={setProfilePage} /></section>
         </div></section>}
       </section>
       {ocrOpen && <OcrImportDialog onClose={closeOcr} onApply={applyOcrState} />}
+      {reviewRunId && reviewRunId === run?.id && instanceReady &&
+        <ProgressReview run={run} currentInput={input} labels={planLabels} log={log} request={request}
+          canSearch={calendarValid && reviewEnabled} onCancel={() => setReviewRunId(null)}
+          onImport={() => { setReviewRunId(null); setOcrOpen(true); }} onApply={applyProgress} />}
     </main>;
 }

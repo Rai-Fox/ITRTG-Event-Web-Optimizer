@@ -8,7 +8,123 @@ from types import SimpleNamespace
 import pytest
 
 from itrtg_web.engines import cpp_local_search
-from itrtg_web.models import RunLimits
+from itrtg_web.models import OptimizerInput, RunLimits
+
+
+def test_default_path_reproduces_the_christmas_plan_before_search(engine):
+    data = OptimizerInput(unlocked_pets=80, dungeon_levels=7191, adventure_level=419)
+    updates = []
+    result = engine.optimize(data, RunLimits(time_limit_seconds=5, max_iterations=1, seed=7), progress=updates.append)
+    initial = updates[0]
+    assert initial.path == data.starting_path
+    assert len(initial.purchases) == 417
+    assert initial.path[-1] == 24
+    assert initial.path.count(24) == 1
+    assert initial.path[:18] == [13, 0, 13, 13, 2, 1, 13, 13, 4, 1, 1, 13, 13, 13, 1, 1, 1, 1]
+    assert [int(item.elapsed_seconds) for item in initial.purchases[:22]] == [0] * 18 + [450, 450, 572, 602]
+    assert int(initial.purchases[-1].elapsed_seconds) == 1207991
+    assert initial.final_levels == [26, 26, 32, 36, 18, 38, 21, 18, 20, 23, 15, 25] + [10] * 12 + [0]
+    assert initial.score == pytest.approx(28.6729, abs=0.00005)
+    assert result.score >= initial.score
+    data.starting_path.clear()
+    assert OptimizerInput().starting_path == initial.path
+
+
+def test_empty_legacy_csv_uses_the_event_path_after_screenshot_import(engine):
+    data = OptimizerInput(duration_seconds=1209546, unlocked_pets=150, dungeon_levels=5500, adventure_level=205)
+    data.resource_counts[1] = 500053
+    data.starting_path = []
+    updates = []
+    engine.optimize(data, RunLimits(time_limit_seconds=5, max_iterations=1, seed=7), progress=updates.append)
+    initial = updates[0]
+    start = engine.timeline(initial, 0)
+    assert initial.path == OptimizerInput().starting_path
+    assert start.resources[1] == 45953
+    assert start.levels[:12] == [1, 8, 1, 0, 1] + [0] * 7
+    assert start.levels[12:] == [0, 8] + [0] * 11
+    assert initial.final_resources[10] == 10000
+    assert all(min(snapshot.resources) >= 0 for snapshot in initial.snapshots)
+    assert engine.simulate(data, initial.path).purchases == initial.purchases
+    assert engine.simulate(data, []).purchases == []
+
+
+def test_default_path_skips_owned_targets_even_if_bought_out_of_order(engine):
+    data = OptimizerInput(unlocked_pets=80)
+    data.current_levels[1] = 8
+    data.current_levels[13] = 8
+    data.current_levels[2] = 2
+    data.current_levels[4] = 1
+    original = data.starting_path.copy()
+    plan = engine.simulate(data, None)
+    assert plan.path[:7] == [0, 3, 5, 1, 14, 4, 16]
+    assert [p.level_after for p in plan.purchases[:7]] == [1, 1, 1, 9, 1, 2, 1]
+    assert data.starting_path == original
+    assert engine.simulate(data, plan.path) == plan
+
+
+def test_default_path_keeps_the_exact_remainder_after_every_purchase_group(engine):
+    data = OptimizerInput(unlocked_pets=80, dungeon_levels=7191, adventure_level=419)
+    plan = engine.simulate(data, None)
+    for snapshot in plan.snapshots[:-1]:
+        completed = sum(snapshot.levels) - sum(data.current_levels)
+        remaining = cpp_local_search.remaining_event_path(snapshot.levels, snapshot.resources, plan.reward_caps)
+        assert remaining == data.starting_path[completed:]
+    assert completed == 417
+    assert remaining == [24]
+
+
+@pytest.mark.parametrize("settings", [{}, {"unlocked_pets": 0, "dungeon_levels": 0, "adventure_level": 0}])
+def test_minimum_player_stats_keep_dress_and_growth_in_the_default_path(engine, settings):
+    data = OptimizerInput(**settings)
+    assert (data.unlocked_pets, data.dungeon_levels, data.adventure_level) == (1, 1, 1)
+    plan = engine.simulate(data, None)
+    assert plan.path == data.starting_path
+    assert len(plan.purchases) == 417
+    assert plan.final_resources[11] == pytest.approx(1039.41, abs=0.01)
+    assert plan.score == pytest.approx(28.6729, abs=0.00005)
+
+
+def test_manual_path_remains_relative_to_current_levels(engine):
+    data = OptimizerInput(starting_path=[13, 1, 24])
+    data.current_levels[1] = data.current_levels[13] = 2
+    updates = []
+    engine.optimize(data, RunLimits(time_limit_seconds=5, max_iterations=1), progress=updates.append)
+    assert updates[0].path == [13, 1, 24]
+    assert [p.level_after for p in updates[0].purchases] == [3, 3]
+
+
+def test_full_reward_counters_need_no_further_purchases_or_search(engine, game_input):
+    game_input.unlocked_pets = 5
+    game_input.resource_counts[6:] = [1_000_000_000, 0, 300_000, 1_500_000, 10_000, 15_000]
+    result = engine.optimize(game_input, RunLimits(time_limit_seconds=1, max_iterations=5))
+
+    assert result.purchases == []
+    assert result.path == [24]
+    assert result.search_stats.stop_reason == "reward_caps"
+    assert result.search_stats.iterations == 0
+
+
+def test_search_activates_generators_before_speed_but_keeps_manual_order(engine):
+    data = OptimizerInput()
+    path = [13, 12, 14, 0, 24]  # Sock is active, Glove and Hat are new.
+    assert engine.simulate(data, path).path == path
+    cpp_local_search.activate_before_speed(path, data.current_levels)
+    assert path == [13, 0, 2, 12, 24]
+
+
+def test_mid_event_state_does_not_repeat_the_opening_or_invest_in_finished_rewards(engine):
+    data = OptimizerInput(duration_seconds=7200, unlocked_pets=20)
+    data.current_levels[1] = 15
+    data.current_levels[13] = 10
+    data.resource_counts[3:6] = [100_000] * 3
+    data.resource_counts[10] = 10_000
+    data.resource_counts[11] = 60_000
+    initial = engine.simulate(data, None)
+
+    assert initial.purchases
+    assert all(step not in initial.path for step in (7, 10, 11, 13, 19, 22, 23))
+    assert initial.final_resources[8] > 0
+    assert engine.simulate(data, initial.path) == initial
 
 
 @dataclass
