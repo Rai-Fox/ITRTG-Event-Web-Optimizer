@@ -154,9 +154,16 @@ class PurchaseMark(BaseModel):
     elapsed_seconds: float | None = Field(default=None, ge=0, allow_inf_nan=False)
 
 
+class ProgressPlayerStats(BaseModel):
+    unlocked_pets: int = Field(ge=1)
+    dungeon_levels: int = Field(ge=1)
+    adventure_level: int = Field(ge=1)
+
+
 class ProgressRequest(BaseModel):
     elapsed_seconds: int = Field(ge=0)
     completed: list[PurchaseMark]
+    player_stats: ProgressPlayerStats | None = None
 
 
 class ProgressEstimate(BaseModel):

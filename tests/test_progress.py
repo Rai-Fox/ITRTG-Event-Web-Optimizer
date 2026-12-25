@@ -140,6 +140,41 @@ def test_checks_and_continuation_use_out_of_order_purchases(client, engine, game
     assert storage.get_run(run.id) == run
 
 
+def test_review_and_recalculation_use_current_player_stats_without_changing_history(client, engine, wait_for_search):
+    original = OptimizerInput()
+    run = saved_run(engine, original, original.starting_path)
+    stats = {"unlocked_pets": 102, "dungeon_levels": 7800, "adventure_level": 361}
+    elapsed = 86400
+    marks = [(p.index, p.elapsed_seconds) for p in run.result.purchases if p.elapsed_seconds <= elapsed]
+    body = progress(elapsed, *marks).model_dump()
+    url = f"/api/runs/{run.id}/progress"
+    previous = client.post(url, json=body).raise_for_status().json()
+    reviewed = client.post(url, json={**body, "player_stats": stats}).raise_for_status().json()
+    expected = engine.timeline(engine.simulate(OptimizerInput(**stats), original.starting_path), elapsed)
+    assert reviewed["levels"] == previous["levels"] == expected.levels
+    assert reviewed["resources"] == pytest.approx(expected.resources)
+    assert reviewed["resources"][11] == pytest.approx(previous["resources"][11] * 102)
+    assert reviewed["resources"][6] > previous["resources"][6]
+    assert reviewed["resources"][9] > previous["resources"][9]
+
+    next_input = {
+        **original.model_dump(), **stats, "current_levels": reviewed["levels"],
+        "resource_counts": reviewed["resources"], "duration_seconds": original.duration_seconds - elapsed,
+    }
+    created = client.post("/api/runs", json={
+        "parent_run_id": run.id, "input": next_input,
+        "limits": {"time_limit_seconds": 1, "max_iterations": 1, "seed": 7},
+    }).raise_for_status().json()
+    wait_for_search(created["id"])
+    child = storage.get_run(created["id"])
+    assert child.status == "completed"
+    assert child.parent_run_id == run.id
+    assert all(getattr(child.input, key) == value for key, value in stats.items())
+    assert child.input.starting_path == run.result.path[len(marks):]
+    assert child.result.final_resources[11] > 100_000
+    assert storage.get_run(run.id) == run
+
+
 def test_archived_or_running_plans_cannot_replay_checks(client, engine, game_input):
     run = saved_run(engine, game_input, [0, 24])
     payload = progress(100, (0, 1)).model_dump()
@@ -150,6 +185,17 @@ def test_archived_or_running_plans_cannot_replay_checks(client, engine, game_inp
         conn.execute("UPDATE runs SET engine_version = '0.3.0' WHERE id = ?", (run.id,))
     assert client.post(f"/api/runs/{run.id}/progress", json=payload).status_code == 409
     assert client.post("/api/runs/999/progress", json=payload).status_code == 404
+
+
+@pytest.mark.parametrize("stats", [
+    {"unlocked_pets": 102},
+    {"unlocked_pets": 0, "dungeon_levels": 7800, "adventure_level": 361},
+])
+def test_invalid_player_override_does_not_replace_saved_settings(client, engine, game_input, stats):
+    run = saved_run(engine, game_input, [0, 24])
+    body = progress(100, (0, 1)).model_dump() | {"player_stats": stats}
+    assert client.post(f"/api/runs/{run.id}/progress", json=body).status_code == 422
+    assert storage.get_run(run.id) == run
 
 
 def test_calendar_and_manual_hours_delay_purchases_but_allow_production(client, engine):

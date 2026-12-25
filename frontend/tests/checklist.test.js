@@ -7,7 +7,7 @@ import {
   defaultInput, defaultStartingPath, matchingPath, resourceLabels,
 } from "../src/event.js";
 import { buildRunRequest } from "../src/runContinuation.js";
-import { readPurchaseTimes, writePurchaseTimes, readChecklist, writeChecklist } from "../src/workspace.js";
+import { inputAtTimeline, readPurchaseTimes, writePurchaseTimes, readChecklist, writeChecklist } from "../src/workspace.js";
 import { memoryStorage, purchase } from "./fixtures.js";
 
 const items = [
@@ -35,6 +35,53 @@ describe("An event-compatible first search", () => {
 });
 
 describe("Following a plan over time", () => {
+  test("review and recalculation retain corrected player stats while advancing the saved game", () => {
+    const stats = { unlocked_pets: 102, dungeon_levels: 7800, adventure_level: 361 };
+    const original = { ...structuredClone(defaultInput), busy_times: [{ start_hour: 2, end_hour: 4 }] };
+    const current = {
+      ...structuredClone(original), ...stats,
+      weights: { ...original.weights, growth: 0.00015 },
+      calendar: { time_zone: "UTC", rules: [{ days: [1, 5], start: "23:00", end: "07:00" }], intervals: [] },
+    };
+    const before = structuredClone({ original, current });
+    const body = progressPayload(start, start + 3600000, { 0: start + 2000 }, current);
+    assert.deepEqual(body.player_stats, stats);
+    const state = {
+      elapsed_seconds: body.elapsed_seconds, levels: [...original.current_levels],
+      resources: [...original.resource_counts],
+    };
+    state.levels[1] = 2;
+    state.resources[1] = 480000;
+    const updated = inputAtTimeline(original, state, current);
+    const request = buildRunRequest({
+      input: updated, engineId: "cpp-local-search", engineVersion: "0.4.0", runStatus: "completed",
+      run: { id: 8, engine_id: "cpp-local-search", engine_version: "0.4.0", input: original },
+      bestPath: [1, 13, 0, 24],
+    }, undefined, start + 3600000);
+    assert.equal(request.parent_run_id, 8);
+    assert.deepEqual(request.input.starting_path, [13, 0, 24]);
+    for (const input of [updated, request.input]) {
+      for (const [key, value] of Object.entries(stats)) assert.equal(input[key], value);
+      assert.deepEqual(input.weights, current.weights);
+      assert.deepEqual(input.calendar.rules, current.calendar.rules);
+      assert.deepEqual(input.busy_times, [{ start_hour: 1, end_hour: 3 }]);
+      assert.deepEqual(input.current_levels, state.levels);
+      assert.deepEqual(input.resource_counts, state.resources);
+      assert.equal(input.duration_seconds, original.duration_seconds - 3600);
+    }
+    assert.deepEqual({ original, current }, before);
+  });
+
+  test("applying checks keeps newly entered absence hours relative to the next start", () => {
+    const saved = { ...defaultInput, busy_times: [{ start_hour: 1, end_hour: 4 }] };
+    const edited = { ...defaultInput, busy_times: [{ start_hour: 0.5, end_hour: 2 }] };
+    const state = { elapsed_seconds: 3600, levels, resources: defaultInput.resource_counts };
+    const applied = inputAtTimeline(saved, state, edited);
+    assert.deepEqual(applied.busy_times, edited.busy_times);
+    assert.notEqual(applied.busy_times, edited.busy_times);
+    assert.deepEqual(inputAtTimeline(saved, state).busy_times, [{ start_hour: 0, end_hour: 3 }]);
+  });
+
   test("early completion of a later upgrade never hides a skipped target", () => {
     const partial = changeChecks(items, {}, [items[5]], true, start + 300000);
     const state = prepare(partial);

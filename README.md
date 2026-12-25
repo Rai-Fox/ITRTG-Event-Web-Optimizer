@@ -176,7 +176,7 @@ Optimization points compare plans using the reward weights in Settings. The prog
 2. Checking a level includes earlier levels of the same stat. Level and Speed are independent. Clearing a check clears higher levels of that stat too. **Undo last check change** restores the previous list.
 3. The original times stay visible. The estimate based on your checks shows when you should have enough materials for the next group. Click a checked purchase time to correct it, individually or for all purchases marked together.
 4. After a break, choose **Remaining → First unchecked**. **Levels from checkmarks** shows the targets you have reached. The app estimates missing times for older checklists.
-5. Choose **Review progress**. Check the estimated resource counts against the game. If an upgrade was bought before the predicted supply was available, enter the missing counts or import a fresh screenshot.
+5. Choose **Review progress**. Both the estimate and the new calculation use your current stats from **Settings → Game**, including corrections made after starting the plan. Check the counts against the game. If an upgrade was bought before the predicted supply was available, enter the missing counts or import a fresh screenshot.
 6. **Apply to planner** updates your draft. **Recalculate remaining plan** also starts a search from the revised state. Both account for upgrades bought out of order and keep the original run in History.
 
 ### Sleep and other absences

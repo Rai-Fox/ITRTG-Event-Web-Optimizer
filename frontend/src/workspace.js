@@ -78,15 +78,18 @@ export function reconcileWorkspace(workspace, instanceId) {
   };
 }
 
-export function inputAtTimeline(input, timeline) {
+export function inputAtTimeline(input, timeline, current = input) {
   const elapsedHours = timeline.elapsed_seconds / 3600;
+  // Advance the clock from the saved plan while keeping the player's edits.
+  const draft = draftInput(normalizePlayerSettings(structuredClone(current)));
+  const keepManualHours = JSON.stringify(current.busy_times) !== JSON.stringify(input.busy_times);
   return {
-    ...draftInput(normalizePlayerSettings(structuredClone(input))),
+    ...draft,
     duration_seconds: Math.max(1, Math.round(input.duration_seconds - timeline.elapsed_seconds)),
     current_levels: timeline.levels.map(Number),
     resource_counts: timeline.resources.map((value) => Math.max(0, Number(value))),
     starting_path: [...defaultStartingPath],
-    busy_times: input.busy_times
+    busy_times: keepManualHours ? draft.busy_times : input.busy_times
       .filter((busy) => busy.end_hour > elapsedHours)
       .map((busy) => ({ start_hour: Math.max(0, busy.start_hour - elapsedHours), end_hour: busy.end_hour - elapsedHours })),
   };

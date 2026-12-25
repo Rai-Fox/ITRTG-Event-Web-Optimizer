@@ -4,7 +4,7 @@ import { progressPayload } from "./checklist.js";
 import { formatTime } from "./runPresentation.js";
 import { localTime } from "./absence.js";
 
-export default function ProgressReview({ log, run, labels, request, onCancel, onApply, onImport, canSearch }) {
+export default function ProgressReview({ log, run, currentInput, labels, request, onCancel, onApply, onImport, canSearch }) {
   const { t, language } = useI18n();
   const dialog = useRef(null);
   const [snapshot, setSnapshot] = useState(null);
@@ -16,7 +16,7 @@ export default function ProgressReview({ log, run, labels, request, onCancel, on
   const endpoint = "/api/runs/" + run.id + "/progress";
 
   function estimate(now) {
-    const body = progressPayload(log.start, now, log.times);
+    const body = progressPayload(log.start, now, log.times, currentInput);
     if (body.elapsed_seconds >= duration) throw new Error("The plan has already ended.");
     return request(endpoint, { method: "POST", body: JSON.stringify(body) });
   }

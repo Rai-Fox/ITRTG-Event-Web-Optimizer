@@ -764,13 +764,7 @@ export default function App() {
   }
   async function applyProgress(state, recalculate) {
     if (!instanceReady || runActive || !run || !await confirmInstance()) return;
-    const updated = inputAtTimeline(run.input, state);
-    // Keep the user's edited schedule and weights when rebuilding the game state.
-    updated.calendar = input.calendar ?? null;
-    updated.weights = { ...input.weights };
-    if (JSON.stringify(run.input.busy_times) !== JSON.stringify(input.busy_times)) {
-      updated.busy_times = structuredClone(input.busy_times);
-    }
+    const updated = inputAtTimeline(run.input, state, input);
     setUndo({ input: structuredClone(input), engineId, sourceInfo });
     setReviewRunId(null);
     setEngineId(run.engine_id);
@@ -960,7 +954,7 @@ export default function App() {
           {stale && !archived && !oldGrowthPlan && <div className="readiness-warning">{continuationSeed?.mode === "trimmed" ? <span>{t("Starting from run #{0}: {1} completed purchases skipped.", [run.id, continuationSeed.removedPurchases])}</span> : <><span>{t("Inputs changed. Run #")}{run.id} {t("is still available for the previous settings.")}</span><button className="button ghost" onClick={() => loadRunSettings(run)}>{t("Load its settings")}</button></>}</div>}
           {run?.error && <div className="banner danger">{t(run.error)}</div>}
           {!archived && run?.status === "interrupted" && !continuationAvailable && <div className="readiness-warning">{t("The search was interrupted.")} {run.result ? t("Load its settings to continue from the saved best path.") : t("No path was saved yet. Load its settings and start a new search.")}</div>}
-          {bestResult && instanceReady && <PlanPanel key={instanceId + ":" + run.id} run={run}
+          {bestResult && instanceReady && <PlanPanel key={instanceId + ":" + run.id} run={run} currentInput={input}
             labels={planLabels} log={log} stale={stale} archived={archived} reviewEnabled={reviewEnabled} request={request}
             onReview={() => setReviewRunId(run.id)} />}
           <section className="section-card state-section">
@@ -1029,7 +1023,7 @@ export default function App() {
       </section>
       {ocrOpen && <OcrImportDialog onClose={closeOcr} onApply={applyOcrState} />}
       {reviewRunId && reviewRunId === run?.id && instanceReady &&
-        <ProgressReview run={run} labels={planLabels} log={log} request={request}
+        <ProgressReview run={run} currentInput={input} labels={planLabels} log={log} request={request}
           canSearch={calendarValid && reviewEnabled} onCancel={() => setReviewRunId(null)}
           onImport={() => { setReviewRunId(null); setOcrOpen(true); }} onApply={applyProgress} />}
     </main>;

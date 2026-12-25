@@ -38,6 +38,9 @@ def next_group_time(
 def estimate_progress(
     data: OptimizerInput, purchases: list[Purchase], progress: ProgressRequest,
 ) -> ProgressEstimate:
+    if progress.player_stats is not None:
+        # Use the corrected multipliers and Growth cap without editing history.
+        data = data.model_copy(update=progress.player_stats.model_dump())
     if progress.elapsed_seconds > data.duration_seconds:
         raise ValueError("The plan has already ended.")
     marks = {entry.index: entry.elapsed_seconds for entry in progress.completed}

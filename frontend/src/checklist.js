@@ -1,5 +1,6 @@
 import { buildUpgradePlan } from "./upgradePlan.js";
 import { localDate } from "./absence.js";
+import { playerStats } from "./event.js";
 
 export function changeChecks(purchases, times, selection, checked, now) {
   // A level can only be reached by buying the lower levels of that same stat.
@@ -63,10 +64,11 @@ export function timeBounds(purchases, times, item, start, now) {
   return { min, max };
 }
 
-export function progressPayload(start, now, times) {
+export function progressPayload(start, now, times, currentInput) {
   const elapsed = Math.max(0, Math.floor((now - start) / 1000));
   return {
     elapsed_seconds: elapsed,
+    ...(currentInput && { player_stats: playerStats(currentInput) }),
     completed: Object.entries(times).map(([index, time]) => ({
       index: Number(index),
       elapsed_seconds: time == null ? null : Math.max(0, Math.min(elapsed, Math.floor((time - start) / 1000))),

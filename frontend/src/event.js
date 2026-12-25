@@ -50,13 +50,16 @@ export function playerValue(value) {
   return Number.isFinite(parsed) ? Math.max(1, Math.trunc(parsed)) : 1;
 }
 
-export function normalizePlayerSettings(input) {
+export function playerStats(input) {
   return {
-    ...input,
     unlocked_pets: playerValue(input.unlocked_pets),
     dungeon_levels: playerValue(input.dungeon_levels),
     adventure_level: playerValue(input.adventure_level),
   };
+}
+
+export function normalizePlayerSettings(input) {
+  return { ...input, ...playerStats(input) };
 }
 
 // Older plans store numeric resource IDs, including in their forecast snapshots.

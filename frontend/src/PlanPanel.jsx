@@ -52,7 +52,7 @@ function Timing({ at, purchase, live = false }) {
   </div>;
 }
 
-function Readiness({ log, run, request }) {
+function Readiness({ log, run, currentInput, request }) {
   const { t, language, locale } = useI18n();
   const [forecast, setForecast] = useState(null);
   const [now, setNow] = useState(Date.now);
@@ -60,7 +60,7 @@ function Readiness({ log, run, request }) {
     let active = true;
     async function refresh() {
       if (document.hidden) return;
-      const progress = progressPayload(log.start, Date.now(), log.times);
+      const progress = progressPayload(log.start, Date.now(), log.times, currentInput);
       if (progress.elapsed_seconds >= run.input.duration_seconds) {
         setForecast({ marks: log.times, ended: true });
         return;
@@ -83,7 +83,7 @@ function Readiness({ log, run, request }) {
       clearInterval(tick);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [log.times, log.start, run.id, run.input.duration_seconds, request]);
+  }, [log.times, log.start, run.id, run.input.duration_seconds, currentInput, request]);
   if (forecast?.marks !== log.times) return null;
   const state = forecast.state;
   if (forecast.ended || now >= log.start + run.input.duration_seconds * 1000) {
@@ -246,7 +246,7 @@ function FullPlan({ log, labels, editable, startingLevels }) {
   </details>;
 }
 
-export default function PlanPanel({ run, labels, log, archived, onReview, reviewEnabled, stale, request }) {
+export default function PlanPanel({ run, currentInput, labels, log, archived, onReview, reviewEnabled, stale, request }) {
   const { t, language } = useI18n();
   const editable = !ACTIVE_STATUSES.has(run.status);
   const [first, ...later] = log.upcoming;
@@ -271,7 +271,7 @@ export default function PlanPanel({ run, labels, log, archived, onReview, review
       <div className="focus-batch">
         <h4>{t("Next purchase")}</h4>
         <Timing at={at} purchase={first} live={!archived} />
-        {reviewEnabled && log.completed > 0 && <Readiness log={log} run={run} request={request} />}
+        {reviewEnabled && log.completed > 0 && <Readiness log={log} run={run} currentInput={currentInput} request={request} />}
         <UpgradeBatch labels={labels} batch={first} onCheck={editable ? log.check : null} />
         {editable && <button className="button mark-group" onClick={() => log.check(first.purchases)}>
           {first.purchaseCount > 1 ? t("Mark group as bought ({0})", [first.purchaseCount]) : t("Mark as bought")}
