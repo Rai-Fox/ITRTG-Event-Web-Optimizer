@@ -2,6 +2,8 @@
 
 [Русская инструкция](README.ru.md)
 
+**Christmas 2026** · 14 days · 500,000 starting Sock · up to 10,000 Present. If the event is already running, import a fresh screenshot that includes the timer.
+
 ## Before you start
 
 - **Windows 10 or 11, 64-bit (x64)**.
@@ -18,9 +20,14 @@ The generator-event model and optimization approach are based on [fkusz/ITRTG-Ge
 
 Screenshot recognition runs locally with **Tesseract** by default.
 
-In a finished plan, expand **Full plan** and a day to check off purchases. Checkmarks stay in this browser for that saved run; a new run has its own checklist.
+Check off purchases in **Next purchase** or **Full plan**. The planner records when you bought each upgrade and estimates when you can afford the next group. Checkmarks stay in this browser for each saved run.
+
+<details>
+<summary>Example interface with a saved Halloween 2026 plan</summary>
 
 ![Optimizer interface with score history and recommended upgrades](docs/images/optimizer.png)
+
+</details>
 
 ## Installation and startup
 
@@ -152,18 +159,34 @@ Press **Ctrl+C** to stop watching the logs; this leaves the app running. If a co
 
 The following button names are for the English interface. Use the **Language** selector in the left sidebar to switch between **English** and **Русский**. Your choice is remembered.
 
-1. Open **Settings**. Enter your **Unlocked pets**, **Dungeon levels**, and **Adventure level**. These values affect the reward calculation.
+1. Open **Settings → Game**. Enter your **Unlocked pets**, **Dungeon levels (top 50)** and **Adventure level**. Use the sum of your top 50 pets’ dungeon levels. All three fields default to a minimum of **1**, so the planner includes Growth from the start. Use your actual values for accurate reward totals. If an older plan used zero pets, choose **Calculate plan** to start a new search that includes Dress and Growth.
 2. Open **Planner** and select **Import screenshot**. Use a screenshot containing the full 3×4 grid of resource cards. Include the event timer at the top if you want it imported too.
 3. To take a new screenshot on Windows, open the event in the game, press **Win+Shift+S**, and select all 12 resource cards and the timer. Return to the import window and press **Ctrl+V**. You can also choose an existing image file or drag it into the window. When using `start.cmd`, the **OCR engine** list lets you choose Tesseract or Windows OCR; Tesseract is the default.
 4. Review the numbers. Correct highlighted or incorrect fields, check the event time if found, then select **Apply state**. Missing values are left blank for you to check. You can also enter all values manually in Planner.
 5. Check **Time until event ends**, including seconds. If the screenshot timer was absent or unreadable, the time already entered in Planner is kept. The initial 14-day value is a default, so replace it with your actual remaining time.
 6. Set **Search time, seconds**. For example, `30` lets the optimizer search for a plan for about 30 seconds. This is separate from the time left in the game event.
 7. Select **Calculate plan**. During the search, watch **Optimization points**, the score graph, and **Since last improvement**. A flat graph means no better plan has been found during that period.
-8. Review the purchases available now and the next five purchase moments. Each group shows the final **Level** and **Speed** to reach for its buildings. Purchase times are measured from the plan's start.
+8. Check the changes next to each name in **Next purchase**. For example, **Sock · Level 1 → 8 · Speed 0 → 8** calls for seven more levels and eight speed upgrades.
 
 Optimization points compare plans using the reward weights in Settings. The progress bar shows how much search time has been used. It does not show how close the plan is to the best possible solution. After the search finishes or you stop it, the final points and graph remain available.
 
-When you return later, import a fresh screenshot or update your resources, levels and remaining time. If a compatible previous plan is selected, **Improve remaining plan** uses its unfinished part as the next search's starting point.
+### Following a plan
+
+1. Buy upgrades in the game. Click a generator in the planner or use **Mark group as bought**. For a partial purchase, expand **Full plan** and select individual steps. On ultrawide monitors the checklist opens next to the upcoming upgrades.
+2. Checking a level includes earlier levels of the same stat. Level and Speed are independent. Clearing a check clears higher levels of that stat too. **Undo last check change** restores the previous list.
+3. The original times stay visible. The estimate based on your checks shows when you should have enough materials for the next group. Click a checked purchase time to correct it, individually or for all purchases marked together.
+4. After a break, choose **Remaining → First unchecked**. **Levels from checkmarks** shows the targets you have reached. The app estimates missing times for older checklists.
+5. Choose **Review progress**. Check the estimated resource counts against the game. If an upgrade was bought before the predicted supply was available, enter the missing counts or import a fresh screenshot.
+6. **Apply to planner** updates your draft. **Recalculate remaining plan** also starts a search from the revised state. Both account for upgrades bought out of order and keep the original run in History.
+
+### Sleep and other absences
+
+Open **Planner → Absences** or **Settings → Absence calendar**. The time zone comes from the browser and is shown above the schedule.
+
+- **Add sleep** starts with 23:00–07:00 every night. Change the times and select the days on which the interval starts. For example, a Friday night ends on Saturday morning.
+- **Weekly** adds a repeating absence. Choose weekdays, weekends or individual days.
+- Select **On a date** or click a calendar day for a one-time absence. Use the arrows to switch weeks. Each day shows only the portion of the absence within the event.
+- **Hours from the start of the simulation** is still available for relative intervals. Overlapping periods are combined. Production continues while purchases wait for your return. Each new search applies the calendar relative to its own start.
 
 Check the [current event assumptions](#current-event-and-assumptions) before relying on a plan.
 
@@ -202,7 +225,13 @@ The browser's working draft follows the browser and address, so changing the opt
 
 Editing game values keeps the previous result and marks it as using different inputs. Opening a result does not overwrite the working draft. **Load to continue** loads a saved run's settings; **Continue search** starts a new search from its best path. Profiles include search limits. Loading a profile keeps the event time currently entered in Planner; explicitly loading a saved run restores its original period.
 
-**Improve remaining plan** removes consecutive leading purchases whose target Level or Speed is already reached. It keeps the rest in order and evaluates that remaining path against your new resources and time before improving it. It requires the same engine version, levels that have not decreased, and event time that has not increased. The old score is not reused. OCR clears an old starting-path CSV; an explicitly entered CSV otherwise takes precedence for changed inputs. Busy periods retain the values currently entered in Settings.
+On first launch the planner checks the 12 generator names against the saved path. A match selects the 417-purchase path and accounts for card order. Otherwise the planner uses the current event recipes. A screenshot recognized as another known event leaves your draft unchanged.
+
+The first 18 purchases on a fresh Christmas start take Sock to Level 8 and Speed 8 and open Glove, Hat and Flower at Level 1. The search can change the order if it finds a better plan.
+
+To enter a custom sequence, open **Settings → Advanced search settings → Starting path CSV**. Clear the field or click **Use default path** to restore the event path. This button also lets you start a fresh search when a saved plan is open. The previous result remains in History.
+
+**Improve remaining plan** skips each purchase whose target Level or Speed is already reached, including purchases made out of order. It evaluates the remaining sequence against the new resources and time. Continuation requires the same engine version, levels that have not decreased and a timer that has not increased. Importing a screenshot clears a manual CSV. Your absence settings are retained.
 
 The best path and search statistics are saved at most once per second and on normal completion or stop. After an unexpected shutdown, unfinished searches are marked **Interrupted**. A saved checkpoint can be used to continue; the last unsaved improvement may be lost. Continuation starts from the best saved path rather than restoring an exact internal random-generator state.
 
@@ -210,7 +239,7 @@ Continuation keeps cumulative search time, checked variants and score history; t
 
 **History** shows each run's creation time, status, forecast period and optimization points, including zero. Opening a historical result does not change the global Ready/Running connection status. Older runs without graph data still show their saved points. Graph data and the last-improvement timestamp are saved with newer results. Points are displayed with up to three decimal places; calculations retain full precision.
 
-The next five purchase moments show cumulative targets from the original plan start. These are ordered simulated purchases, not independent lists of affordable upgrades. Historical plans and plans using changed inputs are labelled as targets for their original state.
+The planner shows the first unchecked group and up to five more purchase times. Full plan times refer to the original run. Historical plans and plans with changed inputs retain their original targets.
 
 Resources and remaining event time are a recorded snapshot. They do not update from the game automatically. **Adopt forecast as current state** advances the working state to a forecast and shifts remaining event time and busy periods. You can undo adoption before the next game-state edit.
 
@@ -249,25 +278,35 @@ Logs are created when the services start. An early installation error may occur 
 
 </details>
 
-## Current event and assumptions
+## Current event
 
-**Some Halloween 2026 event parameters are unconfirmed; check them against the game.**
+**Christmas 2026** lasts 14 days. You start with 500,000 Sock and a level 1 Sock generator. All other fields start at zero. The [example screenshot](tests/fixtures/screenshots/christmas-2026.png) already shows 500,053 Sock and 13 days, 23:59:06 remaining. Importing the screenshot replaces the defaults with those values.
 
 <details>
-<summary>Resource grid and event assumptions</summary>
+<summary>Resource grid, upgrade costs and reward limits</summary>
 
-The bundled configuration is **Halloween 2026**, using this left-to-right, top-to-bottom grid:
+The grid follows the game. **Present** is the event currency. Its weight keeps the `event_currency` key in saved settings.
 
 | | | |
 | --- | --- | --- |
-| Grave Stone | Spider Web | Cup |
-| Moon | Candle | Broom |
-| Free Exp | Skull | Pet Stones |
-| Research Points | Witch Hat | Growth |
+| Glove | Sock | Hat |
+| Mantle | Flower | Sphere |
+| Free Exp | Dress | Pet Stones |
+| Research Points | Present | Growth |
 
-Spider Web starts at level 1. Other production levels and all speed levels start at 0. Initial resource counts are zero: enter your own values. Witch Hat is the event currency.
+The [event table](backend/itrtg_web/event.json) lists base prices for each ingredient and cycle lengths in seconds. Multiply each ingredient price by `(Level + 1)³` for the next level or by `2.5 × (Speed + 1)³` for a speed upgrade. Each speed upgrade shortens the cycle by 20%, up to Speed 10. Sock initially costs 800 Sock for the next level and 250 Sock for the first speed upgrade. The first Present level costs 300 each of Flower, Mantle and Sphere.
 
-The reported initial levels and upgrade amounts match the existing cubic cost formula. **Ingredient identities, production cycle times, speed multipliers and the 14-day default duration are inherited from Summer 2026 and are not confirmed for this event.** Check them against the game. The search is heuristic and does not guarantee the globally best plan.
+| Reward | Event limit |
+| --- | ---: |
+| Present | 10,000 |
+| Free Exp | 1,000,000,000 |
+| Pet Stones | 300,000 |
+| Research Points | 1,500,000 |
+| Growth | 3,000 × unlocked pets |
+
+The initial plan accounts for your stock, upgrade prices and wait times. The optimizer then searches for a better purchase order. The search is heuristic and cannot guarantee a global optimum. Forecasts use average production rates. The game pays out at the end of each cycle, so an upgrade may become available slightly earlier or later. Refresh the screenshot after purchases.
+
+On the first Christmas launch, the app carries over player stats, weights and search preferences from the Halloween 2026 draft. **Copy settings** on an older profile keeps your current resources, levels, timer, busy periods and path intact. Historical plans retain their original labels. They are available for review and cannot be continued in the new event.
 
 </details>
 
@@ -327,13 +366,13 @@ npm run build
 
 Python tests cover simulation, search and progress, API lifecycle, persistence and OCR. Shared pytest fixtures provide fresh game inputs. Database and API fixtures are requested only where needed; tests are isolated from saved profiles and history. Most OCR tests replace the operating-system reader and Tesseract process while exercising real image preparation and parsing.
 
-Four original game screenshots in `tests/fixtures/screenshots/` also exercise installed Tesseract against manually recorded resource values and event timers. These tests require all 36 values and the exact timer. They are skipped if Tesseract or English data is unavailable. Use `uv run pytest -v -rs` to see scenarios and skip reasons.
+Five original game screenshots in `tests/fixtures/screenshots/` also exercise installed Tesseract against manually recorded resource values and event timers. These tests require all 36 values and the exact timer. They are skipped if Tesseract or English data is unavailable. Use `uv run pytest -v -rs` to see scenarios and skip reasons.
 
 Frontend tests use Node's built-in runner and cover continuation, upgrade targets, draft persistence, search progress, presentation, language and OCR preferences. Keep new tests focused on observable behavior with explicit expected results; parametrize variations of the same rule.
 
 ### Configuration and source
 
-To adapt the app to another event, update resource metadata in `backend/itrtg_web/models.py`, costs and cycle times in `backend/itrtg_web/engines/cpp_local_search.py`, and labels/default values in `frontend/src/App.jsx`.
+The backend and frontend share `backend/itrtg_web/event.json`. For another event, update that table, review the formulas and engine version in `backend/itrtg_web/engines/cpp_local_search.py`, then check compatibility with earlier saves in `frontend/src/event.js` and `frontend/src/workspace.js`.
 
 ```text
 backend/itrtg_web/    API, persistence, OCR and optimization engine

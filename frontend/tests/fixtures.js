@@ -1,9 +1,9 @@
 export const upgrade = {
-  graveStone: 0,
-  spiderWeb: 1,
-  cup: 2,
-  graveStoneSpeed: 12,
-  spiderWebSpeed: 13,
+  glove: 0,
+  sock: 1,
+  hat: 2,
+  gloveSpeed: 12,
+  sockSpeed: 13,
   finish: 24,
 };
 
@@ -12,9 +12,9 @@ export function gameInput(overrides = {}) {
     duration_seconds: 3600,
     current_levels: [0, 1, ...Array(23).fill(0)],
     resource_counts: Array(12).fill(0),
-    unlocked_pets: 0,
-    dungeon_levels: 0,
-    adventure_level: 0,
+    unlocked_pets: 1,
+    dungeon_levels: 1,
+    adventure_level: 1,
     weights: {
       event_currency: 0.001,
       free_exp: 0.00006,
@@ -40,10 +40,10 @@ export function savedRun(overrides = {}) {
     result: {
       score: 4.25,
       path: [
-        upgrade.graveStone,
-        upgrade.graveStone,
-        upgrade.graveStoneSpeed,
-        upgrade.cup,
+        upgrade.glove,
+        upgrade.glove,
+        upgrade.gloveSpeed,
+        upgrade.hat,
         upgrade.finish,
       ],
       search_stats: {

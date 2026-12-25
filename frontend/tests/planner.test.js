@@ -7,6 +7,7 @@ import {
   settingsMatch,
 } from "../src/runContinuation.js";
 import { buildUpgradePlan } from "../src/upgradePlan.js";
+import { defaultInput } from "../src/event.js";
 import { gameInput, purchase, savedRun, upgrade } from "./fixtures.js";
 
 function continuation(input = gameInput()) {
@@ -22,6 +23,38 @@ function continuation(input = gameInput()) {
 }
 
 describe("Continuing a saved plan", () => {
+  test("a run saved without Growth cannot override the full route in a new calculation", () => {
+    const old = { ...structuredClone(defaultInput), unlocked_pets: 0, dungeon_levels: 0, adventure_level: 0 };
+    const options = continuation(old);
+    options.run.input = structuredClone(old);
+    options.bestPath = [0, 2, 24];
+    assert.equal(getContinuationSeed(options), null);
+    const prepared = buildRunRequest(options);
+    assert.equal(prepared.parent_run_id, undefined);
+    assert.deepEqual(prepared.input.starting_path, defaultInput.starting_path);
+    assert.deepEqual(prepared.input, defaultInput);
+    assert.equal(options.run.input.unlocked_pets, 0);
+  });
+
+  test("uses the supplied event path for a fresh search and the saved best path on continuation", () => {
+    const input = structuredClone(defaultInput);
+    const fresh = buildRunRequest({ input, engineId: "cpp-local-search", run: null });
+    assert.deepEqual(fresh.input.starting_path, defaultInput.starting_path);
+    assert.equal(fresh.parent_run_id, undefined);
+    const request = continuation(gameInput({ starting_path: [...defaultInput.starting_path] }));
+    request.input.current_levels[upgrade.glove] = 1;
+    const continued = buildRunRequest(request);
+    assert.equal(continued.parent_run_id, request.run.id);
+    assert.deepEqual(continued.input.starting_path, request.bestPath.slice(1));
+  });
+
+  test("a new manual CSV takes priority even when other settings are unchanged", () => {
+    const input = gameInput({ starting_path: [13, 1, 24] });
+    const prepared = buildRunRequest(continuation(input));
+    assert.equal(prepared.parent_run_id, undefined);
+    assert.deepEqual(prepared.input.starting_path, [13, 1, 24]);
+  });
+
   test("links a continuation to its saved run and reuses the best path", () => {
     for (const status of ["completed", "stopped", "interrupted"]) {
       const request = continuation();
@@ -57,8 +90,8 @@ describe("Continuing a saved plan", () => {
 
   test("removes completed level and speed purchases without changing the saved plan", () => {
     const current = gameInput({ duration_seconds: 3000 });
-    current.current_levels[upgrade.graveStone] = 2;
-    current.current_levels[upgrade.graveStoneSpeed] = 1;
+    current.current_levels[upgrade.glove] = 2;
+    current.current_levels[upgrade.gloveSpeed] = 1;
     const request = continuation(current);
     const before = structuredClone(request);
 
@@ -67,49 +100,48 @@ describe("Continuing a saved plan", () => {
 
     assert.deepEqual(seed, {
       mode: "trimmed",
-      path: [upgrade.cup, upgrade.finish],
+      path: [upgrade.hat, upgrade.finish],
       removedPurchases: 3,
     });
     assert.equal(prepared.parent_run_id, request.run.id);
-    assert.deepEqual(prepared.input.starting_path, [upgrade.cup, upgrade.finish]);
-    seed.path.push(upgrade.spiderWeb);
+    assert.deepEqual(prepared.input.starting_path, [upgrade.hat, upgrade.finish]);
+    seed.path.push(upgrade.sock);
     assert.deepEqual(request, before);
   });
 
-  test("stops trimming at the first unfinished purchase even if later purchases were made", () => {
+  test("skips a speed already bought out of order while retaining a missing level", () => {
     const current = gameInput({ duration_seconds: 3000 });
-    current.current_levels[upgrade.graveStone] = 1;
-    current.current_levels[upgrade.graveStoneSpeed] = 1;
+    current.current_levels[upgrade.glove] = 1;
+    current.current_levels[upgrade.gloveSpeed] = 1;
 
     const seed = getContinuationSeed(continuation(current));
 
     assert.deepEqual(seed.path, [
-      upgrade.graveStone,
-      upgrade.graveStoneSpeed,
-      upgrade.cup,
+      upgrade.glove,
+      upgrade.hat,
       upgrade.finish,
     ]);
-    assert.equal(seed.removedPurchases, 1);
+    assert.equal(seed.removedPurchases, 2);
   });
 
   test("uses the current state as a seed when every old purchase is complete", () => {
     const current = gameInput({ duration_seconds: 3000 });
-    current.current_levels[upgrade.graveStone] = 1;
+    current.current_levels[upgrade.glove] = 1;
     const request = continuation(current);
-    request.bestPath = [upgrade.graveStone];
+    request.bestPath = [upgrade.glove];
 
     assert.deepEqual(buildRunRequest(request).input.starting_path, [upgrade.finish]);
   });
 
   test("does not carry a plan into a reset game or an extended event", () => {
     const reset = continuation(gameInput({ duration_seconds: 3000 }));
-    reset.input.current_levels[upgrade.spiderWeb] = 0;
+    reset.input.current_levels[upgrade.sock] = 0;
     const extended = continuation(gameInput({ duration_seconds: 7200 }));
 
     assert.equal(getContinuationSeed(reset), null, "levels decreased");
     assert.equal(getContinuationSeed(extended), null, "event time increased");
     assert.equal(buildRunRequest(reset).parent_run_id, undefined, "a new search has no parent history");
-    assert.deepEqual(buildRunRequest(reset).input.starting_path, []);
+    assert.deepEqual(buildRunRequest(reset).input.starting_path, defaultInput.starting_path);
   });
 
   test("does not reuse a plan from an incompatible engine", () => {
@@ -135,7 +167,7 @@ describe("Continuing a saved plan", () => {
   test("keeps an explicitly entered starting path for the updated state", () => {
     const manual = gameInput({
       duration_seconds: 3000,
-      starting_path: [upgrade.cup, upgrade.finish],
+      starting_path: [upgrade.hat, upgrade.finish],
     });
 
     const prepared = buildRunRequest(continuation(manual));
@@ -148,10 +180,10 @@ describe("Continuing a saved plan", () => {
 describe("Showing actionable upgrades", () => {
   test("groups immediate purchases into final level and speed targets", () => {
     const purchases = [
-      purchase(upgrade.spiderWeb, 0, 2),
-      purchase(upgrade.spiderWeb, 0, 3),
-      purchase(upgrade.spiderWebSpeed, 0.0000005, 1),
-      purchase(upgrade.graveStone, 0, 1),
+      purchase(upgrade.sock, 0, 2),
+      purchase(upgrade.sock, 0, 3),
+      purchase(upgrade.sockSpeed, 0.0000005, 1),
+      purchase(upgrade.glove, 0, 1),
       purchase(upgrade.finish, 0, 0),
     ];
 
@@ -160,14 +192,14 @@ describe("Showing actionable upgrades", () => {
     assert.equal(plan.now.purchaseCount, 4);
     assert.deepEqual(plan.now.upgrades, [
       {
-        resourceIndex: upgrade.spiderWeb,
+        resourceIndex: upgrade.sock,
         fromLevel: 1,
         fromSpeed: 0,
         level: 3,
         speed: 1,
       },
       {
-        resourceIndex: upgrade.graveStone,
+        resourceIndex: upgrade.glove,
         fromLevel: 0,
         fromSpeed: 0,
         level: 1,
@@ -180,10 +212,10 @@ describe("Showing actionable upgrades", () => {
   test("shows five future purchase moments with cumulative targets", () => {
     const levels = gameInput().current_levels;
     const purchases = [
-      purchase(upgrade.spiderWebSpeed, 60, 1),
-      purchase(upgrade.spiderWeb, 60, 2),
+      purchase(upgrade.sockSpeed, 60, 1),
+      purchase(upgrade.sock, 60, 2),
       ...Array.from({ length: 6 }, (_, index) => (
-        purchase(upgrade.spiderWeb, 120 + index * 60, index + 3)
+        purchase(upgrade.sock, 120 + index * 60, index + 3)
       )),
     ];
     const before = structuredClone({ levels, purchases });
@@ -196,14 +228,14 @@ describe("Showing actionable upgrades", () => {
       [60, 120, 180, 240, 300],
     );
     assert.deepEqual(plan.next[0].upgrades, [{
-      resourceIndex: upgrade.spiderWeb,
+      resourceIndex: upgrade.sock,
       fromLevel: 1,
       fromSpeed: 0,
       level: 2,
       speed: 1,
     }]);
     assert.deepEqual(plan.next[1].upgrades, [{
-      resourceIndex: upgrade.spiderWeb,
+      resourceIndex: upgrade.sock,
       fromLevel: 2,
       fromSpeed: 1,
       level: 3,

@@ -17,6 +17,7 @@ export function buildUpgradePlan(purchases = [], startingLevels = [], { limit = 
       current = {
         elapsed_seconds: Math.abs(elapsed) <= SAME_TIME_EPSILON ? 0 : elapsed,
         purchaseCount: 0,
+        purchases: [],
         upgrades: [],
       };
       upgrades = new Map();
@@ -42,6 +43,7 @@ export function buildUpgradePlan(purchases = [], startingLevels = [], { limit = 
     upgrade.level = levels[resourceIndex];
     upgrade.speed = levels[resourceIndex + NUM_RESOURCES];
     current.purchaseCount += 1;
+    current.purchases.push(purchase);
   }
 
   const now = batches[0]?.elapsed_seconds === 0 ? batches[0] : null;

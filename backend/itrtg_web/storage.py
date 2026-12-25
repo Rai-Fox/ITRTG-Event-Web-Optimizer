@@ -208,7 +208,7 @@ def _run_from_row(row: sqlite3.Row) -> RunRecord:
         engine_version=row["engine_version"],
         status=row["status"],
         score=row["score"],
-        input=OptimizerInput.model_validate(_loads(row["input_json"])),
+        input=OptimizerInput.model_validate(_loads(row["input_json"]), context={"saved_run": True}),
         limits=RunLimits.model_validate(_loads(row["limits_json"])) if row["limits_json"] else None,
         result=result,
         error=row["error"],
