@@ -85,7 +85,7 @@ export default function PlanExportDialog({ run, log, labels, onClose }) {
           {busy === "xlsx" ? t("Preparing file…") : t("Download XLSX")}
         </button>
         <p>{t("All purchases ({0}) with checks and recorded times.", [plan.purchases.rows.length])}
-          {hasSchedule && " " + t("On the Schedule sheet, enter x in Done to cross off a row.")}</p>
+          {hasSchedule && " " + t("On the Schedule sheet, tick Done to cross off a row.")}</p>
       </div>
     </section>
     <section className="export-copy">

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { strFromU8, unzipSync } from "fflate";
 import { PDFDocument, PDFName } from "pdf-lib";
+import { findElement, getChildElements, getMarkupInsideElement } from "write-excel-file/utility";
 import { localZone } from "../src/absence.js";
 import { prepareChecklist } from "../src/checklist.js";
 import { labelsForRun } from "../src/event.js";
@@ -29,7 +30,7 @@ function snapshot({ purchases = items, times = {}, version = "0.4.0", t = en } =
 async function workbookParts(plan) {
   const file = await planWorkbook(plan).toArrayBuffer();
   const parts = unzipSync(new Uint8Array(file));
-  return name => strFromU8(parts["xl/" + name + ".xml"]);
+  return name => strFromU8(parts[name]);
 }
 
 describe("Taking the plan to a phone", () => {
@@ -146,31 +147,56 @@ describe("Taking the plan to a phone", () => {
   test("writes a daily checklist and filterable purchase history with sortable local dates in XLSX", async () => {
     const plan = snapshot({ times: { 0: null, 5: start + 5000 } });
     const xml = await workbookParts(plan);
-    assert.match(xml("workbook"), /name="Schedule".*name="All purchases"/);
-    const schedule = xml("worksheets/sheet1");
+    assert.match(xml("xl/workbook.xml"), /name="Schedule".*name="All purchases"/);
+    const schedule = xml("xl/worksheets/sheet1.xml");
     assert.match(schedule, /state="frozen"/);
     assert.match(schedule, /<conditionalFormatting sqref="A6:D11">/);
     assert.match(schedule, /<c r="D6"[^>]*><v>0<\/v>/);
     assert.match(schedule, /<c r="C7"[^>]*><v>3<\/v>/);
     assert.match(schedule, /<c r="D7"[^>]*><v>1<\/v>/);
     assert.match(schedule, /<c r="D11"[^>]*><v>1<\/v>/);
-    assert.match(xml("styles"), /rgb="FF106B46"/);
-    assert.match(xml("styles"), /rgb="FF62696C"/);
-    const history = xml("worksheets/sheet2");
+    assert.match(xml("xl/styles.xml"), /rgb="FF106B46"/);
+    assert.match(xml("xl/styles.xml"), /rgb="FF62696C"/);
+    const history = xml("xl/worksheets/sheet2.xml");
     assert.match(history, /<autoFilter ref="A3:J10"/);
     // The fractional wait is rounded up to midnight, regardless of the host time zone.
     assert.match(history, /<c r="B8"[^>]*><v>46382<\/v>/);
     assert.match(history, /<c r="H4"[^>]*\/>/);
     assert.match(history, /<c r="H9"[^>]*><v>46382\.000046/);
-    assert.match(xml("styles"), /numFmtId="46"|formatCode="\[h\]:mm:ss"/); // elapsed hours past 24
+    assert.match(xml("xl/styles.xml"), /numFmtId="46"|formatCode="\[h\]:mm:ss"/); // elapsed hours past 24
+  });
+
+  test("only schedule targets get native unchecked Excel checkboxes, including after day breaks", async () => {
+    const xml = await workbookParts(snapshot({ t: ru, times: { 0: null, 5: start } }));
+    const part = "featurePropertyBag/featurePropertyBag.xml";
+    assert.ok(xml("[Content_Types].xml").includes(`PartName="/xl/${part}"`));
+    assert.ok(xml("xl/_rels/workbook.xml.rels").includes(`Target="${part}"`));
+    assert.match(xml("xl/" + part), /<bag type="Checkbox"\/>/);
+    const styles = xml("xl/styles.xml");
+    const formats = getChildElements(styles, findElement(styles, "cellXfs"));
+    const isCheckbox = id => getMarkupInsideElement(styles, formats[id]).includes('<xfpb:xfComplement i="0"/>');
+    const schedule = xml("xl/worksheets/sheet1.xml");
+    for (const [sheet, expected] of [[schedule, ["E6", "E7", "E9", "E11"]], [xml("xl/worksheets/sheet2.xml"), []]]) {
+      const rows = getChildElements(sheet, findElement(sheet, "sheetData"));
+      const cells = rows.flatMap(row => getChildElements(sheet, row));
+      const boxes = cells.filter(cell => isCheckbox(cell.openingTagAttributes.s));
+      assert.deepEqual(boxes.map(cell => cell.openingTagAttributes.r), expected);
+      for (const cell of boxes) {
+        assert.equal(cell.openingTagAttributes.t, "b");
+        assert.equal(getMarkupInsideElement(sheet, cell), "<v>0</v>");
+      }
+    }
+    assert.ok(schedule.includes('<formula>OR($E6=TRUE,$E6="x")</formula>'));
   });
 
   test("a finished checklist opens on history without an empty schedule", async () => {
     const plan = snapshot({ times: Object.fromEntries(items.map(p => [p.index, null])), t: ru });
     assert.deepEqual(plan.schedule.days, []);
     const xml = await workbookParts(plan);
-    assert.match(xml("workbook"), /name="Все покупки"/);
-    assert.doesNotMatch(xml("workbook"), /Расписание/);
-    assert.match(xml("worksheets/sheet1"), /<autoFilter ref="A3:J10"/);
+    assert.match(xml("xl/workbook.xml"), /name="Все покупки"/);
+    assert.doesNotMatch(xml("xl/workbook.xml"), /Расписание/);
+    assert.match(xml("xl/worksheets/sheet1.xml"), /<autoFilter ref="A3:J10"/);
+    assert.doesNotMatch(xml("xl/styles.xml"), /xfComplement/);
+    assert.doesNotMatch(xml("xl/_rels/workbook.xml.rels"), /FeaturePropertyBag/);
   });
 });

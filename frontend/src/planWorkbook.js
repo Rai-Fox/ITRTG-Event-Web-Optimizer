@@ -1,5 +1,6 @@
 import writeExcelFile from "write-excel-file/browser";
 import { localDateTime } from "./absence.js";
+import { excelCheckboxes } from "./excelCheckboxes.js";
 import { UPGRADE_COLOR, UNCHANGED_COLOR } from "./planExport.js";
 
 // Excel stores wall time without a zone. Preserve the exact local second shown
@@ -53,7 +54,8 @@ function scheduleSheet(plan) {
         { value: row.generator },
         statCell(row.level, row.levelChanged),
         statCell(row.speed, row.speedChanged),
-        { value: null, align: "center", backgroundColor: "#FFF4DB", bottomBorderColor: "#EADDBE", bottomBorderStyle: "thin" },
+        { value: false, align: "center", textColor: UPGRADE_COLOR, fontSize: 12,
+          backgroundColor: "#FFF4DB", bottomBorderColor: "#EADDBE", bottomBorderStyle: "thin" },
       ], data.length));
     }
   }
@@ -63,7 +65,8 @@ function scheduleSheet(plan) {
     columns: [11, 17, 7, 7, 8].map(width => ({ width })),
     conditionalFormatting: [{
       cellRange: { from: { row: first, column: 1 }, to: { row: data.length, column: 4 } },
-      condition: { formula: `$E${first}<>""` },
+      // Older viewers expose the underlying boolean and still allow an x.
+      condition: { formula: `OR($E${first}=TRUE,$E${first}="x")` },
       style: { textColor: "#66746E", textDecoration: { strikethrough: true } },
     }],
   };
@@ -94,7 +97,11 @@ function purchasesSheet(plan) {
 
 export function planWorkbook(plan) {
   const sheets = [];
-  if (plan.schedule.days.length) sheets.push(scheduleSheet(plan));
+  const features = [];
+  if (plan.schedule.days.length) {
+    sheets.push(scheduleSheet(plan));
+    features.push(excelCheckboxes(plan.schedule.name, 4));
+  }
   sheets.push(purchasesSheet(plan));
-  return writeExcelFile(sheets, { fontFamily: "Helvetica Neue", fontSize: 10, worker: false });
+  return writeExcelFile(sheets, { fontFamily: "Helvetica Neue", fontSize: 10, worker: false, features });
 }

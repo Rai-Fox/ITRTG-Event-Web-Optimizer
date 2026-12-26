@@ -50,7 +50,7 @@ export default {
   "Remaining targets by day. Check off rows in PDF readers that support forms.": "Оставшиеся цели по дням. В просмотрщиках PDF с поддержкой форм можно отмечать покупки.",
   "Bold green = target. Gray = unchanged.": "Жирный зелёный — цель. Серый — без изменений.",
   "Schedule": "Расписание",
-  "On the Schedule sheet, enter x in Done to cross off a row.": "На листе «Расписание» поставьте x в столбце «Готово», чтобы зачеркнуть строку.",
+  "On the Schedule sheet, tick Done to cross off a row.": "На листе «Расписание» поставьте галочку в столбце «Готово», чтобы зачеркнуть строку.",
   "All purchases": "Все покупки",
   "All purchases ({0}) with checks and recorded times.": "Все покупки ({0}) с отметками и записанным временем.",
   "Download XLSX": "Скачать XLSX",
