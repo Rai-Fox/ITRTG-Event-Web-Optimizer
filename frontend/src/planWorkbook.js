@@ -1,5 +1,6 @@
 import writeExcelFile from "write-excel-file/browser";
 import { localDateTime } from "./absence.js";
+import { UPGRADE_COLOR, UNCHANGED_COLOR } from "./planExport.js";
 
 // Excel stores wall time without a zone. Preserve the exact local second shown
 // in the planner, including across daylight saving changes and midnight.
@@ -13,6 +14,7 @@ function heading(plan, table) {
   return [
     [{ value: plan.title, columnSpan, height: 24, fontSize: 14, fontWeight: "bold", textColor: "#184535" }],
     [{ value: plan.zone, columnSpan, height: 18, fontStyle: "italic", textColor: "#465E53" }],
+    ...(table.hint ? [[{ value: table.hint, columnSpan, height: 18, textColor: "#465E53" }]] : []),
     table.headers.map(value => ({
       value, height: 21, align: "center", alignVertical: "center",
       fontWeight: "bold", textColor: "#FFFFFF", backgroundColor: "#184535",
@@ -25,6 +27,14 @@ function stripe(cells, index) {
     height: 20, alignVertical: "center", textColor: "#17221F",
     backgroundColor: index % 2 ? "#F1F6F3" : "#FFFFFF", ...cell,
   }));
+}
+
+function statCell(value, changed) {
+  return {
+    value, align: "center",
+    textColor: changed ? UPGRADE_COLOR : UNCHANGED_COLOR,
+    fontWeight: changed ? "bold" : undefined,
+  };
 }
 
 function scheduleSheet(plan) {
@@ -41,8 +51,8 @@ function scheduleSheet(plan) {
       data.push(stripe([
         { ...dateCell(row.at, "hh:mm:ss"), align: "center" },
         { value: row.generator },
-        { value: row.level, align: "center", fontWeight: "bold" },
-        { value: row.speed, align: "center", fontWeight: "bold" },
+        statCell(row.level, row.levelChanged),
+        statCell(row.speed, row.speedChanged),
         { value: null, align: "center", backgroundColor: "#FFF4DB", bottomBorderColor: "#EADDBE", bottomBorderStyle: "thin" },
       ], data.length));
     }

@@ -48,7 +48,7 @@ export default {
   "Download a file on this computer and send it to your phone. You can then close the optimizer.": "Скачайте файл на компьютере и перешлите его на телефон. После этого оптимизатор можно закрыть.",
   "Download PDF": "Скачать PDF",
   "Remaining targets by day. Check off rows in PDF readers that support forms.": "Оставшиеся цели по дням. В просмотрщиках PDF с поддержкой форм можно отмечать покупки.",
-  "Level and Speed are targets. A blank means no change.": "Level и Speed — цели. Пустая ячейка — без изменений.",
+  "Bold green = target. Gray = unchanged.": "Жирный зелёный — цель. Серый — без изменений.",
   "Schedule": "Расписание",
   "On the Schedule sheet, enter x in Done to cross off a row.": "На листе «Расписание» поставьте x в столбце «Готово», чтобы зачеркнуть строку.",
   "All purchases": "Все покупки",

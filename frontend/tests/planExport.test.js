@@ -7,7 +7,7 @@ import { localZone } from "../src/absence.js";
 import { prepareChecklist } from "../src/checklist.js";
 import { labelsForRun } from "../src/event.js";
 import { translate } from "../src/i18n.js";
-import { createPlanExport, planTableText } from "../src/planExport.js";
+import { createPlanExport, planClipboard } from "../src/planExport.js";
 import { planPdf } from "../src/planPdf.js";
 import { planWorkbook } from "../src/planWorkbook.js";
 import { gameInput, purchase, savedRun } from "./fixtures.js";
@@ -33,19 +33,53 @@ async function workbookParts(plan) {
 }
 
 describe("Taking the plan to a phone", () => {
-  test("groups pending targets at the same time and skips only the checked stats and generators", () => {
+  test("copies numeric values for both stats and names the upgrade even in plain text", () => {
     const plan = snapshot({ times: { 0: null, 5: start + 5000 } });
     const zone = localZone();
     assert.equal(plan.fileBase, "itrtg-2026-12-25-run-7");
-    assert.equal(planTableText(plan, "schedule", en), [
-      "Date\tTime\tGenerator\tLevel\tSpeed\tDone\tTime zone",
-      "2026-12-25\t23:59:59\tGlove\t1\t\t\t" + zone,
-      "2026-12-25\t23:59:59\tSock\t3\t1\t\t" + zone,
-      "2026-12-26\t00:00:00\tMantle\t1\t\t\t" + zone,
-      "2026-12-27\t00:00:00\tSock\t4\t\t\t" + zone,
+    const { text, html } = planClipboard(plan, "schedule", en);
+    assert.equal(text, [
+      "Date\tTime\tGenerator\tLevel\tSpeed\tDone\tUpgrade\tTime zone",
+      "2026-12-25\t23:59:59\tGlove\t1\t0\t\tLevel\t" + zone,
+      "2026-12-25\t23:59:59\tSock\t3\t1\t\tLevel + Speed\t" + zone,
+      "2026-12-26\t00:00:00\tMantle\t1\t0\t\tLevel\t" + zone,
+      "2026-12-27\t00:00:00\tSock\t4\t1\t\tLevel\t" + zone,
     ].join("\n"));
-    const partial = snapshot({ times: { 3: start } });
-    assert.deepEqual(partial.schedule.days[0].rows[1], { at: start, generator: "Sock", level: null, speed: 1 });
+    assert.ok(html.includes('<td style="color:#106B46;font-weight:bold">1</td><td style="color:#62696C;font-weight:normal">0</td>'));
+    assert.ok(html.includes('<td style="color:#106B46;font-weight:bold">3</td><td style="color:#106B46;font-weight:bold">1</td>'));
+  });
+
+  test("carries each generator's values across days and starts from checks made out of order", () => {
+    const partial = snapshot({ times: { 3: start }, t: ru });
+    assert.deepEqual(partial.schedule.days[0].rows[1], {
+      at: start, generator: "Sock", level: 3, speed: 1, levelChanged: false, speedChanged: true,
+    });
+    assert.deepEqual(partial.schedule.days[2].rows[0], {
+      at: start + 86401000, generator: "Sock", level: 4, speed: 1, levelChanged: true, speedChanged: false,
+    });
+    const { text, html } = planClipboard(partial, "schedule", ru);
+    assert.equal(text.split("\n")[0], "Дата\tВремя\tГенератор\tLevel\tSpeed\tГотово\tУлучшение\tЧасовой пояс");
+    assert.match(text, /Sock\t3\t1\t\tSpeed\t/);
+    assert.ok(html.includes('<td style="color:#62696C;font-weight:normal">3</td><td style="color:#106B46;font-weight:bold">1</td>'));
+    const early = snapshot({ times: { 6: start } });
+    assert.equal(early.schedule.days[0].rows[1].level, 4);
+    assert.equal(early.schedule.days[0].rows[1].levelChanged, false);
+  });
+
+  test("keeps the starting Speed until its own upgrade and then carries the new Level", () => {
+    const run = savedRun();
+    run.input.current_levels[1] = 8;
+    run.input.current_levels[13] = 8;
+    const purchases = [
+      { ...purchase(1, 0, 9), index: 0 },
+      { ...purchase(13, 30, 9), index: 1 },
+    ];
+    const log = { start, purchases, ...prepareChecklist(purchases, run.input.current_levels, {}) };
+    const plan = createPlanExport(run, log, labelsForRun(run), { t: en, locale: "en-US" });
+    assert.deepEqual(plan.schedule.days.flatMap(day => day.rows), [
+      { at: start, generator: "Sock", level: 9, speed: 8, levelChanged: true, speedChanged: false },
+      { at: start + 30000, generator: "Sock", level: 9, speed: 9, levelChanged: false, speedChanged: true },
+    ]);
   });
 
   test("retains the entire schedule beyond the six groups shown on screen", () => {
@@ -61,7 +95,7 @@ describe("Taking the plan to a phone", () => {
 
   test("includes the original sequence, local times, multi-day timers and checks without timestamps", () => {
     const plan = snapshot({ t: ru, times: { 0: null, 5: start + 5000 } });
-    const lines = planTableText(plan, "purchases", ru).split("\n");
+    const lines = planClipboard(plan, "purchases", ru).text.split("\n");
     assert.equal(lines.length, 8);
     assert.equal(lines[0], "#\tПо плану\tГенератор\tУлучшение\tБыло\tСтало\tКуплено\tВремя покупки\tСо старта\tДо конца\tЧасовой пояс");
     assert.equal(lines[1], "1\t2026-12-25 23:59:59\tSock\tLevel\t1\t2\tДа\t\t0:00:00\t25:00:00\t" + plan.zone);
@@ -75,10 +109,12 @@ describe("Taking the plan to a phone", () => {
     assert.equal(plan.title, "Halloween 2026 · Run #7");
     assert.equal(plan.schedule.days[0].rows[0].generator, "Spider Web");
     assert.equal(plan.purchases.rows[1].generator, "Grave Stone");
-    plan.schedule.days[0].rows[0].generator = "=test\tnew\nrow";
-    const row = planTableText(plan, "schedule", en).split("\n")[1].split("\t");
-    assert.equal(row.length, 7);
-    assert.equal(row[2], "'=test new row");
+    plan.schedule.days[0].rows[0].generator = "=test\tnew\nrow <b>&";
+    const { text, html } = planClipboard(plan, "schedule", en);
+    const row = text.split("\n")[1].split("\t");
+    assert.equal(row.length, 8);
+    assert.equal(row[2], "'=test new row <b>&");
+    assert.ok(html.includes("<td>'=test new row &lt;b&gt;&amp;</td>"));
   });
 
   test("opens offline PDF pages with independent checks and keeps simultaneous targets together", async () => {
@@ -113,9 +149,13 @@ describe("Taking the plan to a phone", () => {
     assert.match(xml("workbook"), /name="Schedule".*name="All purchases"/);
     const schedule = xml("worksheets/sheet1");
     assert.match(schedule, /state="frozen"/);
-    assert.match(schedule, /<conditionalFormatting sqref="A5:D10">/);
-    assert.match(schedule, /<c r="C6"[^>]*><v>3<\/v>/);
-    assert.match(schedule, /<c r="D6"[^>]*><v>1<\/v>/);
+    assert.match(schedule, /<conditionalFormatting sqref="A6:D11">/);
+    assert.match(schedule, /<c r="D6"[^>]*><v>0<\/v>/);
+    assert.match(schedule, /<c r="C7"[^>]*><v>3<\/v>/);
+    assert.match(schedule, /<c r="D7"[^>]*><v>1<\/v>/);
+    assert.match(schedule, /<c r="D11"[^>]*><v>1<\/v>/);
+    assert.match(xml("styles"), /rgb="FF106B46"/);
+    assert.match(xml("styles"), /rgb="FF62696C"/);
     const history = xml("worksheets/sheet2");
     assert.match(history, /<autoFilter ref="A3:J10"/);
     // The fractional wait is rounded up to midnight, regardless of the host time zone.

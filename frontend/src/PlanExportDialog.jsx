@@ -1,6 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "./I18nProvider.jsx";
-import { createPlanExport, planTableText } from "./planExport.js";
+import { createPlanExport, planClipboard } from "./planExport.js";
+
+async function copyTable({ text, html }) {
+  if (html && navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({
+        "text/plain": new Blob([text], { type: "text/plain" }),
+        "text/html": new Blob([html], { type: "text/html" }),
+      })]);
+      return;
+    } catch {
+      // Some browsers only allow plain text on the clipboard.
+    }
+  }
+  await navigator.clipboard.writeText(text);
+}
 
 export default function PlanExportDialog({ run, log, labels, onClose }) {
   const { t, locale } = useI18n();
@@ -36,14 +51,14 @@ export default function PlanExportDialog({ run, log, labels, onClose }) {
   }
 
   async function copy(view) {
-    const text = planTableText(plan, view, t);
+    const table = planClipboard(plan, view, t);
     setManual("");
     setNotice("");
     try {
-      await navigator.clipboard.writeText(text);
+      await copyTable(table);
       setNotice(t("Copied “{0}”. Paste into cell A1.", [plan[view].name]));
     } catch {
-      setManual(text);
+      setManual(table.text);
     }
   }
 

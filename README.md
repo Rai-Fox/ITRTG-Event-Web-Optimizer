@@ -189,7 +189,9 @@ On your computer, choose **Purchase plan → Export plan** after the search fini
 - **Download XLSX** for the same **Schedule** plus **All purchases**. Type `x` in **Done** to cross off a schedule row. The second sheet lists each upgrade in order, with the original time, event time left, checkmark and actual purchase time when known. If everything is checked, only the full list is available.
 - **Google Sheets** — choose **Copy schedule** or **Copy all purchases** and paste into **A1** of an empty sheet. Open that sheet on your phone. If the browser blocks clipboard access, select and copy the text in the dialog.
 
-In the schedule, Level and Speed are **targets** for that generator at the indicated time. A blank means that stat stays unchanged. Times follow the original plan in the computer browser's time zone. The optimizer creates the export locally. Checks on your phone do not sync back. After recalculating, export the new plan. **Run details → Copy CSV** still copies the numeric search path.
+Each schedule row shows the generator's **Level and Speed after that step**. Upgrade the values in **bold green**. Gray values stay unchanged. For example, a green Level 9 and a gray Speed 8 mean you only need to raise Level to 9. The copied schedule also names the stat in the **Upgrade** column in case pasting removes the colors.
+
+Times follow the original plan in the computer browser's time zone. The optimizer creates the export locally. Checks on your phone do not sync back. After recalculating, export the new plan. **Run details → Copy CSV** still copies the numeric search path.
 
 ### Sleep and other absences
 

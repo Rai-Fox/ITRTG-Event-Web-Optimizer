@@ -1,11 +1,16 @@
 import { PDFDocument, PDFHexString, PDFName, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { localTime } from "./absence.js";
+import { UPGRADE_COLOR, UNCHANGED_COLOR } from "./planExport.js";
 
 const WIDTH = 320;
 const HEADER = 96;
 const ROW = 29;
 const MAX_ROWS = 17;
+
+function pdfColor(hex) {
+  return rgb(...hex.slice(1).match(/../g).map(channel => parseInt(channel, 16) / 255));
+}
 
 // Keep simultaneous targets together and repeat the date on long days.
 function schedulePages(days) {
@@ -53,6 +58,8 @@ export async function planPdf(plan, regularFont, boldFont) {
   const forest = rgb(0.07, 0.24, 0.18);
   const mint = rgb(0.84, 0.94, 0.88);
   const muted = rgb(0.29, 0.39, 0.35);
+  const upgrade = pdfColor(UPGRADE_COLOR);
+  const unchanged = pdfColor(UNCHANGED_COLOR);
   let step = 0;
   pages.forEach(({ label, rows }, index) => {
     const height = HEADER + ROW * rows.length + 26;
@@ -88,8 +95,8 @@ export async function planPdf(plan, regularFont, boldFont) {
       });
       text(localTime(row.at, true), 38, top + 19, 12, regular, muted, 58);
       text(row.generator, 102, top + 19, 12, regular, forest, 112);
-      text(row.level, 231, top + 19, 13, bold, forest, 38);
-      text(row.speed, 283, top + 19, 13, bold, forest, 32);
+      text(row.level, 231, top + 19, 13, row.levelChanged ? bold : regular, row.levelChanged ? upgrade : unchanged, 38);
+      text(row.speed, 283, top + 19, 13, row.speedChanged ? bold : regular, row.speedChanged ? upgrade : unchanged, 32);
     });
     band(height - 26, 1, mint);
     text(plan.schedule.hint, 12, height - 9, 10, regular, muted, 296);

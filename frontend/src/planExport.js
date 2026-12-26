@@ -3,6 +3,9 @@ import { groupByLocalDay, planTime } from "./checklist.js";
 import { eventNameForRun } from "./event.js";
 import { buildUpgradeBatches } from "./upgradePlan.js";
 
+export const UPGRADE_COLOR = "#106B46";
+export const UNCHANGED_COLOR = "#62696C";
+
 // Use the saved run and this browser's checks, even when the draft has changed.
 export function createPlanExport(run, log, labels, { t, locale }) {
   const batches = buildUpgradeBatches(log.pending, log.completedLevels);
@@ -12,8 +15,10 @@ export function createPlanExport(run, log, labels, { t, locale }) {
     rows: day.purchases.flatMap(batch => batch.upgrades.map(upgrade => ({
       at: planTime(log.start, batch),
       generator: labels[upgrade.resourceIndex],
-      level: upgrade.level !== upgrade.fromLevel ? upgrade.level : null,
-      speed: upgrade.speed !== upgrade.fromSpeed ? upgrade.speed : null,
+      level: upgrade.level,
+      speed: upgrade.speed,
+      levelChanged: upgrade.level !== upgrade.fromLevel,
+      speedChanged: upgrade.speed !== upgrade.fromSpeed,
     }))),
   }));
   const purchases = log.purchases.map(purchase => {
@@ -40,7 +45,7 @@ export function createPlanExport(run, log, labels, { t, locale }) {
       name: t("Schedule"),
       headers: [t("Time"), t("Generator"), "Level", "Speed", t("Done")],
       days,
-      hint: t("Level and Speed are targets. A blank means no change."),
+      hint: t("Bold green = target. Gray = unchanged."),
     },
     purchases: {
       name: t("All purchases"),
@@ -60,22 +65,40 @@ function timestamp(at) {
   return at == null ? "" : localDate(at) + " " + localTime(at, true);
 }
 
-function clipboardCell(value) {
-  const text = String(value ?? "").replace(/[\r\n\t]+/g, " ");
+function clipboardCell(cell) {
+  const text = String(cell?.value ?? cell ?? "").replace(/[\r\n\t]+/g, " ");
   return /^\s*[=+\-@]/.test(text) ? "'" + text : text;
 }
 
-// A flat, tab-separated table pastes into separate cells regardless of decimal separator.
-export function planTableText(plan, view, t) {
+function htmlCell(cell) {
+  const text = clipboardCell(cell).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  if (cell?.changed === undefined) return `<td>${text}</td>`;
+  const color = cell.changed ? UPGRADE_COLOR : UNCHANGED_COLOR;
+  return `<td style="color:${color};font-weight:${cell.changed ? "bold" : "normal"}">${text}</td>`;
+}
+
+// Keep Level and Speed numeric even when the paste destination discards styles.
+function scheduleCells(row) {
+  const upgrade = row.levelChanged && row.speedChanged ? "Level + Speed" : row.levelChanged ? "Level" : "Speed";
+  return [
+    localDate(row.at), localTime(row.at, true), row.generator,
+    { value: row.level, changed: row.levelChanged }, { value: row.speed, changed: row.speedChanged },
+    "", upgrade,
+  ];
+}
+
+export function planClipboard(plan, view, t) {
   const table = plan[view];
   const rows = view === "schedule"
-    ? table.days.flatMap(day => day.rows.map(row =>
-      [localDate(row.at), localTime(row.at, true), row.generator, row.level, row.speed, ""]))
+    ? table.days.flatMap(day => day.rows.map(scheduleCells))
     : table.rows.map(row => [
       row.number, timestamp(row.at), row.generator, row.stat, row.before, row.after, row.bought,
       timestamp(row.boughtAt), duration(row.elapsed), duration(row.remaining),
     ]);
-  const headers = view === "schedule" ? [t("Date"), ...table.headers] : table.headers;
-  return [[...headers, t("Time zone")], ...rows.map(row => [...row, plan.zone])]
-    .map(row => row.map(clipboardCell).join("\t")).join("\n");
+  const headers = view === "schedule" ? [t("Date"), ...table.headers, t("Upgrade")] : table.headers;
+  const cells = [[...headers, t("Time zone")], ...rows.map(row => [...row, plan.zone])];
+  const text = cells.map(row => row.map(clipboardCell).join("\t")).join("\n");
+  if (view !== "schedule") return { text };
+  const html = cells.map(row => `<tr>${row.map(htmlCell).join("")}</tr>`).join("");
+  return { text, html: `<table>${html}</table>` };
 }
