@@ -71,6 +71,10 @@ export function labelsForRun(run) {
   return isPreviousEvent(run) ? event.archived_events[run.engine_version].labels : resourceLabels;
 }
 
+export function eventNameForRun(run) {
+  return isPreviousEvent(run) ? event.archived_events[run.engine_version].name : eventName;
+}
+
 export function withPlayerSettings(current, previous) {
   const { unlocked_pets, dungeon_levels, adventure_level, weights } = previous;
   return normalizePlayerSettings({

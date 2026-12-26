@@ -13,6 +13,7 @@
 .plan-progress progress::-webkit-progress-value { background: var(--emerald-600); border-radius: 6px; }
 .plan-progress strong { font-size: 13px; font-variant-numeric: tabular-nums; }
 .button.compact-button { min-height: 34px; padding: 6px 12px; font-size: 12px; }
+.export-plan-button { margin-left: auto; }
 .plan-columns { display: grid; grid-template-columns: minmax(325px, 420px) minmax(0, 1fr); align-items: start; gap: 24px; }
 .plan-columns h4, .checked-summary h4 { margin: 0; color: var(--forest-800); font-size: 14px; }
 .focus-batch { display: grid; gap: 12px; padding: 16px; background: #edf7f0; border: 1px solid #cde5d5; border-radius: 14px; }
@@ -75,6 +76,18 @@
 .planner-dialog .inline-warning { border-radius: 10px; padding: 12px; color: #825314; background: #fff4db; }
 .edit-time { width: min(94vw, 460px); }
 .edit-time label { margin: 14px 0; }
+.plan-export { width: min(94vw, 590px); }
+.plan-export h3 { font-size: 16px; color: var(--forest-800); }
+.plan-export p { margin-bottom: 12px; color: #465e53; }
+.plan-export small { display: block; line-height: 1.5; }
+.export-file { padding: 16px; border-radius: 12px; background: #edf7f0; }
+.export-file > div { display: grid; grid-template-columns: 170px 1fr; gap: 14px; align-items: center; margin-top: 16px; }
+.export-file > div p { font-size: 13px; margin: 0; }
+.export-file .button { font-size: 14px; }
+.export-copy { margin: 20px 0; }
+.export-copy .actions { justify-content: flex-start; margin-top: 0; }
+.export-copy label { margin-top: 12px; }
+.plan-export [role=status] { font-weight: 600; color: var(--forest-800); }
 .review-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .review-grid label { padding: 12px; border-radius: 10px; background: var(--surface-soft); }
 .review-grid label strong { color: var(--ink); }
@@ -137,6 +150,7 @@
   .absence-days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @container (max-width: 585px) {
+  .export-plan-button { margin-left: 0; }
   .later-batch { grid-template-columns: 1fr; gap: 6px; padding: 10px 0; }
   .later-batch .purchase-timing { display: flex; }
   .purchase-row { padding: 7px; gap: 4px; }
@@ -162,5 +176,7 @@
   .planner-dialog { padding: 16px; }
   .planner-dialog .section-heading { flex-direction: row; }
   .planner-dialog .button { width: 100%; }
+  .export-file > div { grid-template-columns: 1fr; gap: 6px; }
+  .export-file > div p { grid-row: 1; }
   .path-panel, .availability { padding: 14px; }
 }

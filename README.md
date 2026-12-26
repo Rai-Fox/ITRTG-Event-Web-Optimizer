@@ -22,6 +22,8 @@ Screenshot recognition runs locally with **Tesseract** by default.
 
 Check off purchases in **Next purchase** or **Full plan**. The planner records when you bought each upgrade and estimates when you can afford the next group. Checkmarks stay in this browser for each saved run.
 
+[Take the plan to your phone](#take-a-plan-to-your-phone) as a PDF, Excel file or Google Sheets table.
+
 <details>
 <summary>Example interface with a saved Halloween 2026 plan</summary>
 
@@ -178,6 +180,16 @@ Optimization points compare plans using the reward weights in Settings. The prog
 4. After a break, choose **Remaining → First unchecked**. **Levels from checkmarks** shows the targets you have reached. The app estimates missing times for older checklists.
 5. Choose **Review progress**. Both the estimate and the new calculation use your current stats from **Settings → Game**, including corrections made after starting the plan. Check the counts against the game. If an upgrade was bought before the predicted supply was available, enter the missing counts or import a fresh screenshot.
 6. **Apply to planner** updates your draft. **Recalculate remaining plan** also starts a search from the revised state. Both account for upgrades bought out of order and keep the original run in History.
+
+### Take a plan to your phone
+
+On your computer, choose **Purchase plan → Export plan** after the search finishes or stops. For a saved result, first choose **History → Open plan**. Send the downloaded file to your phone and save it there. You can close the optimizer and read the plan offline.
+
+- **Download PDF** for a phone-sized checklist of remaining purchases. Use the PDF bookmarks to jump to a day. Readers that support PDF forms let you tick off each row. Save your changes in the reader to keep your checks.
+- **Download XLSX** for the same **Schedule** plus **All purchases**. Type `x` in **Done** to cross off a schedule row. The second sheet lists each upgrade in order, with the original time, event time left, checkmark and actual purchase time when known. If everything is checked, only the full list is available.
+- **Google Sheets** — choose **Copy schedule** or **Copy all purchases** and paste into **A1** of an empty sheet. Open that sheet on your phone. If the browser blocks clipboard access, select and copy the text in the dialog.
+
+In the schedule, Level and Speed are **targets** for that generator at the indicated time. A blank means that stat stays unchanged. Times follow the original plan in the computer browser's time zone. The optimizer creates the export locally. Checks on your phone do not sync back. After recalculating, export the new plan. **Run details → Copy CSV** still copies the numeric search path.
 
 ### Sleep and other absences
 

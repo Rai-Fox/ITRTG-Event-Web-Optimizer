@@ -1,0 +1,90 @@
+import writeExcelFile from "write-excel-file/browser";
+import { localDateTime } from "./absence.js";
+
+// Excel stores wall time without a zone. Preserve the exact local second shown
+// in the planner, including across daylight saving changes and midnight.
+function dateCell(at, format = "yyyy-mm-dd hh:mm:ss") {
+  if (at == null) return { value: null };
+  return { value: new Date(localDateTime(at) + "Z"), format };
+}
+
+function heading(plan, table) {
+  const columnSpan = table.headers.length;
+  return [
+    [{ value: plan.title, columnSpan, height: 24, fontSize: 14, fontWeight: "bold", textColor: "#184535" }],
+    [{ value: plan.zone, columnSpan, height: 18, fontStyle: "italic", textColor: "#465E53" }],
+    table.headers.map(value => ({
+      value, height: 21, align: "center", alignVertical: "center",
+      fontWeight: "bold", textColor: "#FFFFFF", backgroundColor: "#184535",
+    })),
+  ];
+}
+
+function stripe(cells, index) {
+  return cells.map(cell => ({
+    height: 20, alignVertical: "center", textColor: "#17221F",
+    backgroundColor: index % 2 ? "#F1F6F3" : "#FFFFFF", ...cell,
+  }));
+}
+
+function scheduleSheet(plan) {
+  const { schedule } = plan;
+  const data = heading(plan, schedule);
+  const stickyRowsCount = data.length;
+  for (const day of schedule.days) {
+    data.push([{
+      value: day.label, columnSpan: schedule.headers.length,
+      height: 22, align: "left", alignVertical: "center", fontWeight: "bold",
+      backgroundColor: "#D3ECDF", textColor: "#184535",
+    }]);
+    for (const row of day.rows) {
+      data.push(stripe([
+        { ...dateCell(row.at, "hh:mm:ss"), align: "center" },
+        { value: row.generator },
+        { value: row.level, align: "center", fontWeight: "bold" },
+        { value: row.speed, align: "center", fontWeight: "bold" },
+        { value: null, align: "center", backgroundColor: "#FFF4DB", bottomBorderColor: "#EADDBE", bottomBorderStyle: "thin" },
+      ], data.length));
+    }
+  }
+  const first = stickyRowsCount + 2; // The first day heading precedes the targets.
+  return {
+    sheet: schedule.name, data, stickyRowsCount, showGridLines: false,
+    columns: [11, 17, 7, 7, 8].map(width => ({ width })),
+    conditionalFormatting: [{
+      cellRange: { from: { row: first, column: 1 }, to: { row: data.length, column: 4 } },
+      condition: { formula: `$E${first}<>""` },
+      style: { textColor: "#66746E", textDecoration: { strikethrough: true } },
+    }],
+  };
+}
+
+function purchasesSheet(plan) {
+  const { purchases } = plan;
+  const data = heading(plan, purchases);
+  const stickyRowsCount = data.length;
+  for (const row of purchases.rows) {
+    data.push(stripe([
+      { value: row.number }, { ...dateCell(row.at), align: "center" }, { value: row.generator }, { value: row.stat },
+      { value: row.before }, { value: row.after }, { value: row.bought, align: "center" },
+      dateCell(row.boughtAt),
+      { value: row.elapsed / 86400, format: "[h]:mm:ss" },
+      { value: row.remaining / 86400, format: "[h]:mm:ss" },
+    ], data.length));
+  }
+  return {
+    sheet: purchases.name, data, stickyRowsCount, showGridLines: false, orientation: "landscape",
+    columns: [8, 24, 19, 16, 11, 11, 13, 24, 15, 15].map(width => ({ width })),
+    autoFilter: {
+      from: { row: stickyRowsCount, column: 1 },
+      to: { row: data.length, column: purchases.headers.length },
+    },
+  };
+}
+
+export function planWorkbook(plan) {
+  const sheets = [];
+  if (plan.schedule.days.length) sheets.push(scheduleSheet(plan));
+  sheets.push(purchasesSheet(plan));
+  return writeExcelFile(sheets, { fontFamily: "Helvetica Neue", fontSize: 10, worker: false });
+}
