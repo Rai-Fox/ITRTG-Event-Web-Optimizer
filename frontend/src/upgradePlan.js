@@ -1,7 +1,7 @@
 const NUM_RESOURCES = 12;
 const SAME_TIME_EPSILON = 1e-6;
 
-export function buildUpgradePlan(purchases = [], startingLevels = [], { limit = 5 } = {}) {
+export function buildUpgradeBatches(purchases = [], startingLevels = []) {
   const levels = Array.from({ length: NUM_RESOURCES * 2 }, (_, index) => startingLevels[index] ?? 0);
   const batches = [];
   let current = null;
@@ -46,6 +46,11 @@ export function buildUpgradePlan(purchases = [], startingLevels = [], { limit = 
     current.purchases.push(purchase);
   }
 
+  return batches;
+}
+
+export function buildUpgradePlan(purchases, startingLevels, { limit = 5 } = {}) {
+  const batches = buildUpgradeBatches(purchases, startingLevels);
   const now = batches[0]?.elapsed_seconds === 0 ? batches[0] : null;
   const count = Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : 5;
   return {

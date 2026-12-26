@@ -66,7 +66,7 @@ describe("Switching the interface language", () => {
     const { parse } = await import("@babel/parser");
     const root = new URL("../src/", import.meta.url);
     const keys = new Set();
-    for (const file of readdirSync(root).filter(name => name.endsWith(".jsx"))) {
+    for (const file of readdirSync(root).filter(name => /\.jsx?$/.test(name))) {
       const source = readFileSync(new URL(file, root), "utf8");
       const tree = parse(source, { sourceType: "module", plugins: ["jsx"] });
       translationKeysIn(tree, keys);

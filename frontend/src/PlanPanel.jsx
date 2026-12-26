@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "./I18nProvider.jsx";
+import PlanExportDialog from "./PlanExportDialog.jsx";
 import { groupByLocalDay, planTime, progressPayload, timeBounds } from "./checklist.js";
 import { localDateTime, localTime, localZone } from "./absence.js";
 import { formatTime } from "./runPresentation.js";
@@ -248,6 +249,7 @@ function FullPlan({ log, labels, editable, startingLevels }) {
 
 export default function PlanPanel({ run, currentInput, labels, log, archived, onReview, reviewEnabled, stale, request }) {
   const { t, language } = useI18n();
+  const [exportOpen, setExportOpen] = useState(false);
   const editable = !ACTIVE_STATUSES.has(run.status);
   const [first, ...later] = log.upcoming;
   const total = log.purchases.length;
@@ -263,7 +265,10 @@ export default function PlanPanel({ run, currentInput, labels, log, archived, on
       <strong>{log.completed} / {total}</strong>
       {editable && log.canUndo && <button className="button ghost compact-button" onClick={log.undo}>{t("Undo last check change")}</button>}
       {!archived && editable && log.completed > 0 && <button className="button secondary compact-button" disabled={!reviewEnabled} onClick={onReview}>{t("Review progress")}</button>}
+      {editable && <button className="button ghost compact-button export-plan-button" aria-haspopup="dialog"
+        onClick={() => setExportOpen(true)}>{t("Export plan")}</button>}
     </div>
+    {exportOpen && <PlanExportDialog run={run} log={log} labels={labels} onClose={() => setExportOpen(false)} />}
     {log.failed && <p className="field-error" role="alert">{t("Could not save checkmarks in this browser.")}</p>}
     <div className="plan-layout">
     <div className="plan-lead">
